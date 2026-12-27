@@ -1,0 +1,3699 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Zoo Island: Taman Keluarga</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', sans-serif;
+      background: #0ea5e9;
+      touch-action: none;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(2, 132, 199, 0.25), inset 0 2px 0 rgba(255,255,255,0.9);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+    }
+    .hud-pill {
+      background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+      border: 2px solid #bae6fd;
+      box-shadow: 0 3px 0 rgba(2, 132, 199, 0.18);
+    }
+    .btn-toy {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-toy:active {
+      transform: translateY(2px) scale(0.97);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.85) translateY(10px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes toastSlide {
+      0% { transform: translate(-50%, -20px); opacity: 0; }
+      15% { transform: translate(-50%, 0); opacity: 1; }
+      85% { transform: translate(-50%, 0); opacity: 1; }
+      100% { transform: translate(-50%, -20px); opacity: 0; }
+    }
+    .toast-anim {
+      animation: toastSlide 2.6s ease forwards;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- Kanvas Utama Permainan -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Layar Sambutan Pembuka (Welcome Screen) -->
+  <div id="welcome-screen" class="fixed inset-0 z-50 bg-gradient-to-b from-sky-500/90 via-sky-400/85 to-emerald-500/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center animate-pop shadow-2xl">
+      <div class="text-5xl sm:text-6xl mb-3">🦁🌴🐘</div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-sky-950 leading-tight mb-2">Selamat Datang di<br><span class="text-emerald-600">Zoo Botak</span></h1>
+      <p class="text-xs sm:text-sm font-semibold text-sky-800 mb-6">Bangun kebun binatang impianmu, rawat ratusan hewan lucu, layani pengunjung, dan kelola pulau tropis!</p>
+      <button id="btn-start-game" class="btn-toy w-full bg-gradient-to-b from-amber-300 to-orange-500 hover:from-amber-200 hover:to-orange-400 text-amber-950 font-bold text-base sm:text-lg py-3.5 rounded-2xl border-2 border-amber-100 shadow-lg">
+        ▶️ Mulai Bermain
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast-container" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2"></div>
+
+  <!-- HUD Atas -->
+  <header class="fixed top-0 left-0 right-0 z-30 p-2 sm:p-3 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Resource & Level -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <!-- Level & XP -->
+        <div class="hud-pill rounded-2xl px-2.5 py-1 flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 flex items-center justify-center text-white font-bold text-sm shadow border-2 border-white">
+            <span id="hud-level">1</span>
+          </div>
+          <div class="flex flex-col min-w-[68px] sm:min-w-[84px]">
+            <div class="flex items-center justify-between text-[10px] font-bold text-sky-900 leading-none mb-1">
+              <span>⭐ LEVEL</span>
+              <span id="hud-xp-text">0/100</span>
+            </div>
+            <div class="w-full h-2 bg-sky-200 rounded-full overflow-hidden border border-sky-300">
+              <div id="hud-xp-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Koin -->
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1.5">
+          <span class="text-lg leading-none">💰</span>
+          <span id="hud-coins" class="font-bold text-amber-600 text-sm sm:text-base">500</span>
+        </div>
+
+        <!-- Permata -->
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1.5">
+          <span class="text-lg leading-none">💎</span>
+          <span id="hud-gems" class="font-bold text-fuchsia-600 text-sm sm:text-base">15</span>
+        </div>
+
+        <!-- Pengunjung -->
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1.5">
+          <span class="text-lg leading-none">👥</span>
+          <span id="hud-visitors" class="font-bold text-sky-700 text-sm sm:text-base">0</span>
+        </div>
+
+        <!-- Kebahagiaan -->
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1.5">
+          <span class="text-lg leading-none" id="hud-happy-icon">😊</span>
+          <span id="hud-happiness" class="font-bold text-emerald-600 text-sm sm:text-base">85%</span>
+        </div>
+
+        <!-- Jam Dunia Nyata & Status Buka/Tutup -->
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1.5">
+          <span class="text-lg leading-none" id="hud-clock-icon">🕒</span>
+          <div class="flex flex-col leading-none">
+            <span id="hud-clock" class="font-bold text-sky-900 text-xs sm:text-sm">12:00</span>
+            <span id="hud-open-status" class="text-[9px] font-bold text-emerald-600">BUKA</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tombol Aksi Cepat -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button id="btn-collect-all" title="Kumpulkan Semua Koin" class="btn-toy bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-amber-950 font-bold text-xs sm:text-sm px-3 py-2 rounded-2xl border-2 border-amber-200 shadow-md flex items-center gap-1">
+          <span>💰</span>
+          <span class="hidden sm:inline">Panen</span>
+          <span id="badge-ready-coins" class="hidden bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">0</span>
+        </button>
+
+        <button id="btn-missions" title="Misi Harian" class="btn-toy relative bg-gradient-to-b from-indigo-400 to-indigo-600 text-white font-bold text-xs sm:text-sm px-3 py-2 rounded-2xl border-2 border-indigo-200 shadow-md flex items-center gap-1">
+          <span>📋</span>
+          <span class="hidden sm:inline">Misi</span>
+          <span id="badge-missions" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center border border-white">!</span>
+        </button>
+
+        <button id="btn-avatar" title="Pengelola & Toko Baju" class="btn-toy bg-gradient-to-b from-fuchsia-400 to-purple-600 hover:from-fuchsia-300 hover:to-purple-500 text-white font-bold text-xs sm:text-sm px-3 py-2 rounded-2xl border-2 border-fuchsia-200 shadow-md flex items-center gap-1">
+          <span>🧑‍💼</span>
+          <span class="hidden sm:inline">Profil</span>
+        </button>
+
+        <button id="btn-inventory" title="Tas / Inventory" class="btn-toy bg-gradient-to-b from-teal-400 to-teal-600 hover:from-teal-300 hover:to-teal-500 text-white font-bold text-xs sm:text-sm px-3 py-2 rounded-2xl border-2 border-teal-200 shadow-md flex items-center gap-1">
+          <span>🎒</span>
+          <span class="hidden sm:inline">Tas</span>
+        </button>
+
+        <button id="btn-save" title="Simpan Progres" class="btn-toy bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-bold text-xs sm:text-sm p-2 rounded-2xl border-2 border-emerald-200 shadow-md">
+          💾
+        </button>
+
+        <button id="btn-music" title="Musik Latar (Soundtrack)" class="btn-toy bg-gradient-to-b from-amber-400 to-orange-500 text-white font-bold text-xs sm:text-sm p-2 rounded-2xl border-2 border-amber-200 shadow-md">
+          🎵
+        </button>
+
+        <button id="btn-audio" title="Suara Efek" class="btn-toy bg-gradient-to-b from-sky-400 to-sky-600 text-white font-bold text-xs sm:text-sm p-2 rounded-2xl border-2 border-sky-200 shadow-md">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Kontrol Kamera Mengambang (Kanan Tengah) -->
+  <div class="fixed right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
+    <button id="btn-zoom-in" title="Perbesar" class="btn-toy glass-panel w-10 h-10 rounded-full flex items-center justify-center text-sky-800 font-bold text-xl">＋</button>
+    <button id="btn-zoom-out" title="Perkecil" class="btn-toy glass-panel w-10 h-10 rounded-full flex items-center justify-center text-sky-800 font-bold text-xl">－</button>
+    <button id="btn-reset-cam" title="Reset Kamera" class="btn-toy glass-panel w-10 h-10 rounded-full flex items-center justify-center text-sky-800 text-base">🎯</button>
+  </div>
+
+  <!-- Banner Mode Bangun Aktif -->
+  <div id="build-mode-banner" class="hidden fixed top-20 sm:top-16 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-full px-4 py-1.5 flex items-center gap-3 animate-pop">
+    <span id="build-mode-text" class="text-xs sm:text-sm font-bold text-sky-900">Mode Bangun</span>
+    <button id="btn-cancel-build" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">Batal ✖</button>
+  </div>
+
+  <!-- Panel Info Bangunan Terpilih -->
+  <div id="inspect-panel" class="hidden fixed bottom-28 sm:bottom-32 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-sm glass-panel rounded-3xl p-4 animate-pop">
+    <div class="flex items-start justify-between gap-2 mb-2">
+      <div class="flex items-center gap-2.5">
+        <div id="inspect-icon" class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-200 flex items-center justify-center text-3xl">🦓</div>
+        <div>
+          <h3 id="inspect-name" class="font-bold text-sky-950 text-base leading-tight">Kandang Zebra</h3>
+          <div class="flex items-center gap-2 text-xs font-semibold text-sky-700 mt-0.5">
+            <span id="inspect-level" class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">Lv. 1</span>
+            <span id="inspect-income">💰 +15/siklus</span>
+          </div>
+        </div>
+      </div>
+      <button id="btn-close-inspect" class="w-7 h-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs flex items-center justify-center">✖</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 mt-3">
+      <button id="btn-feed-action" class="btn-toy bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-bold text-xs py-2.5 px-2 rounded-2xl border-2 border-emerald-200 shadow flex flex-col items-center">
+        <span id="feed-label">🍎 Beri Makan</span>
+        <span id="feed-sub" class="text-[10px] opacity-90">+XP & +Koin</span>
+      </button>
+      <button id="btn-upgrade-action" class="btn-toy bg-gradient-to-b from-amber-400 to-orange-500 text-white font-bold text-xs py-2.5 px-2 rounded-2xl border-2 border-amber-200 shadow flex flex-col items-center">
+        <span>⬆️ Upgrade</span>
+        <span id="upgrade-cost" class="text-[10px] opacity-95">💰 120</span>
+      </button>
+    </div>
+
+    <div id="breed-wrap" class="hidden mt-2">
+      <button id="btn-breed-action" class="w-full btn-toy bg-gradient-to-b from-pink-400 to-rose-500 hover:from-pink-300 hover:to-rose-400 text-white font-bold text-xs py-2 px-3 rounded-2xl border-2 border-pink-200 shadow flex items-center justify-center gap-1.5">
+        <span>💕 Kawinkan Hewan</span>
+        <span id="breed-cost" class="text-[10px] bg-white/25 px-2 py-0.5 rounded-full">💰 60</span>
+        <span id="breed-babies" class="text-[10px] bg-rose-700/40 px-2 py-0.5 rounded-full">Bayi: 0/3</span>
+      </button>
+    </div>
+    <div class="mt-2 flex items-center justify-between gap-2">
+      <button id="btn-collect-one" class="hidden flex-1 btn-toy bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs py-1.5 rounded-xl">💰 Ambil Koin</button>
+      <button id="btn-store-one" class="btn-toy bg-teal-100 hover:bg-teal-200 text-teal-800 font-bold text-xs py-1.5 px-3 rounded-xl border border-teal-200">📦 Simpan ke Tas</button>
+      <button id="btn-sell-one" class="btn-toy bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-xs py-1.5 px-3 rounded-xl border border-rose-200">🗑️ Hapus (50%)</button>
+    </div>
+  </div>
+
+  <!-- Kartu Profil Mini Pengunjung -->
+  <div id="visitor-panel" class="hidden fixed bottom-28 sm:bottom-32 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-xs glass-panel rounded-3xl p-4 animate-pop">
+    <div class="flex items-start justify-between gap-2 mb-2">
+      <div class="flex items-center gap-2.5">
+        <div id="vis-avatar" class="w-11 h-11 rounded-2xl bg-amber-100 border-2 border-amber-200 flex items-center justify-center text-2xl">🧑</div>
+        <div>
+          <h3 id="vis-name" class="font-bold text-sky-950 text-base leading-tight">Budi</h3>
+          <div class="flex items-center gap-1.5 text-[11px] font-semibold text-sky-700 mt-0.5">
+            <span id="vis-type" class="bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full border border-sky-200">Wisatawan</span>
+            <span id="vis-mood">😊 Senang</span>
+          </div>
+        </div>
+      </div>
+      <button id="btn-close-visitor" class="w-7 h-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs flex items-center justify-center">✖</button>
+    </div>
+    <div class="bg-sky-50/80 rounded-2xl p-2.5 border border-sky-100 text-xs text-sky-900 space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-sky-600">Aktivitas:</span>
+        <span id="vis-activity" class="font-bold text-right">Berjalan santai</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-sky-600">Total Belanja:</span>
+        <span id="vis-spent" class="font-bold text-amber-600">💰 0</span>
+      </div>
+      <div class="pt-1 space-y-1">
+        <div class="flex items-center gap-2 text-[10px] font-bold">
+          <span class="w-12 text-sky-700">🍔 Lapar</span>
+          <div class="flex-1 h-2 bg-sky-200 rounded-full overflow-hidden">
+            <div id="vis-hunger-bar" class="h-full bg-orange-400 transition-all" style="width: 30%"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] font-bold">
+          <span class="w-12 text-sky-700">⚡ Energi</span>
+          <div class="flex-1 h-2 bg-sky-200 rounded-full overflow-hidden">
+            <div id="vis-energy-bar" class="h-full bg-emerald-400 transition-all" style="width: 85%"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] font-bold">
+          <span class="w-12 text-sky-700">🔍 Kagum</span>
+          <div class="flex-1 h-2 bg-sky-200 rounded-full overflow-hidden">
+            <div id="vis-curiosity-bar" class="h-full bg-indigo-400 transition-all" style="width: 70%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Misi Harian -->
+  <div id="missions-modal" class="hidden fixed inset-0 z-40 bg-sky-950/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-5 animate-pop">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-sky-950 flex items-center gap-2">📋 Misi Harian Pulau</h2>
+        <button id="btn-close-missions" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">✖</button>
+      </div>
+      <div id="missions-list" class="flex flex-col gap-2.5 max-h-[60vh] overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal Pengelola Zoo & Toko Baju/Celana/Aksesori -->
+  <div id="avatar-modal" class="hidden fixed inset-0 z-40 bg-sky-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="glass-panel rounded-3xl w-full max-w-lg p-4 sm:p-5 animate-pop flex flex-col max-h-[88vh]">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base sm:text-lg font-bold text-sky-950 flex items-center gap-2">🧑‍💼 Pengelola Zoo & Toko Fashion</h2>
+        <button id="btn-close-avatar" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">✖</button>
+      </div>
+
+      <!-- Preview 3D Karakter -->
+      <div class="bg-gradient-to-b from-sky-200 via-sky-100 to-emerald-100 rounded-2xl border-2 border-white shadow-inner p-2 mb-3 flex items-center justify-between gap-3">
+        <canvas id="avatar-preview-canvas" width="150" height="150" class="w-28 h-28 sm:w-32 sm:h-32 rounded-xl bg-white/40 flex-shrink-0"></canvas>
+        <div class="flex-1 min-w-0">
+          <div class="text-xs font-bold text-sky-700 mb-1">Nama Pengelola:</div>
+          <input id="owner-name-input" type="text" maxlength="16" value="Boss Zoo" class="w-full px-2.5 py-1.5 rounded-xl bg-white/90 border border-sky-200 text-xs font-bold text-sky-950 focus:outline-none focus:border-purple-400 mb-2" />
+          <div class="text-[11px] font-semibold text-sky-800 space-y-0.5">
+            <div>👕 Baju: <span id="eq-shirt-name" class="font-bold">Kaos Tropis</span></div>
+            <div>👖 Celana: <span id="eq-pants-name" class="font-bold">Jeans Biru</span></div>
+            <div>👟 Sepatu: <span id="eq-shoes-name" class="font-bold">Sepatu Hitam</span></div>
+            <div>🎩 Aksesori: <span id="eq-acc-name" class="font-bold">Tidak Ada</span></div>
+            <div>💇 Rambut: <span id="eq-hair-name" class="font-bold">Pendek Rapi</span></div>
+            <div>🎨 Warna: <span id="eq-haircolor-name" class="font-bold">Hitam</span></div>
+            <div>👨 Kumis: <span id="eq-mustache-name" class="font-bold">Polos</span></div>
+            <div>🧑 Kulit: <span id="eq-skin-name" class="font-bold">Sawo Matang</span></div>
+          </div>
+          <div class="mt-2 flex items-center gap-1.5">
+            <button id="btn-focus-owner" class="btn-toy bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-xl">🎯 Cari Saya di Pulau</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Toko Fashion (Semua digabung dalam satu baris rapi) -->
+      <div class="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
+        <button data-fcat="shirt" class="fashion-tab btn-toy bg-purple-500 text-white font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👕 Baju</button>
+        <button data-fcat="pants" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👖 Celana</button>
+        <button data-fcat="shoes" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👟 Sepatu</button>
+        <button data-fcat="acc" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🎩 Aksesori</button>
+        <button data-fcat="hair" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">💇 Rambut</button>
+        <button data-fcat="hairColor" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🎨 Warna</button>
+        <button data-fcat="mustache" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👨 Kumis</button>
+        <button data-fcat="skin" class="fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🧑 Kulit</button>
+      </div>
+
+      <!-- Daftar Item Toko Fashion -->
+      <div id="fashion-shop-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal Tas / Inventory Item yang Sudah Dibeli -->
+  <div id="inventory-modal" class="hidden fixed inset-0 z-40 bg-sky-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="glass-panel rounded-3xl w-full max-w-lg p-4 sm:p-5 animate-pop flex flex-col max-h-[85vh]">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base sm:text-lg font-bold text-sky-950 flex items-center gap-2">🎒 Tas / Inventory Saya</h2>
+        <button id="btn-close-inventory" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">✖</button>
+      </div>
+      <div class="flex items-center gap-1.5 mb-2.5 overflow-x-auto no-scrollbar">
+        <button data-icat="all" class="inv-tab btn-toy bg-teal-500 text-white font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">📦 Semua</button>
+        <button data-icat="shirt" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👕 Baju</button>
+        <button data-icat="pants" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👖 Celana</button>
+        <button data-icat="shoes" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">👟 Sepatu</button>
+        <button data-icat="acc" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🎩 Aksesori</button>
+        <button data-icat="habitat" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🐾 Habitat</button>
+        <button data-icat="shop" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🍦 Toko</button>
+        <button data-icat="decor" class="inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🌴 Dekorasi</button>
+      </div>
+      <div id="inventory-count" class="text-xs font-semibold text-sky-700 mb-2">Total item dimiliki: 3</div>
+      <div id="inventory-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Toolbar Bangun (Bawah) -->
+  <footer class="fixed bottom-0 left-0 right-0 z-30 p-2 sm:p-3 pointer-events-none">
+    <div class="max-w-5xl mx-auto glass-panel rounded-3xl p-2 pointer-events-auto">
+      <!-- Tab Kategori -->
+      <div class="flex items-center justify-between gap-1 mb-2 overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1">
+          <button data-cat="habitat" class="cat-tab btn-toy bg-emerald-500 text-white font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap shadow">🐾 Habitat</button>
+          <button data-cat="shop" class="cat-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🍦 Toko</button>
+          <button data-cat="decor" class="cat-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap">🌴 Dekorasi</button>
+        </div>
+        <button id="btn-bulldoze" class="btn-toy bg-rose-100 hover:bg-rose-200 text-rose-700 border border-rose-300 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap flex items-center gap-1">
+          🚜 <span>Hapus</span>
+        </button>
+      </div>
+
+      <!-- Daftar Item Bangun -->
+      <div id="habitat-search-wrap" class="mb-1.5">
+        <input id="habitat-search" type="text" placeholder="🔍 Cari hewan, toko, atau dekorasi..." class="w-full px-3 py-1.5 rounded-2xl bg-white/90 border border-sky-200 text-xs font-semibold text-sky-950 focus:outline-none focus:border-emerald-400" />
+      </div>
+      <div id="build-items-bar" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI GAME & KATALOG BANGUNAN
+    // =========================================================================
+    const GRID_SIZE = 24; // Ukuran petak pulau luas 24x24 (4x lebih besar)
+    const TILE_W = 108; // Diperbesar agar visual kandang & bangunan sangat jelas
+    const TILE_H = 54;
+    const SAVE_KEY = 'zoo_island_taman_keluarga_v2';
+
+    const CATALOG = {
+      // HABITAT HEWAN
+      zebra: {
+        id: 'zebra', name: 'Kandang Zebra', cat: 'habitat', icon: '🦓',
+        cost: 80, income: 18, interval: 10, happiness: 10, xp: 20, maxLevel: 5,
+        ground: '#86efac', accent: '#f8fafc', fence: '#92400e',
+        desc: 'Kandang savana cerah dengan zebra lincah.'
+      },
+      otter: {
+        id: 'otter', name: 'Kolam Berang-berang', cat: 'habitat', icon: '🦦',
+        extraIcon: '🦆', cost: 160, income: 30, interval: 12, happiness: 14, xp: 30, maxLevel: 5,
+        ground: '#38bdf8', accent: '#7dd3fc', fence: '#78350f',
+        desc: 'Kolam jernih tempat berang-berang & bebek berenang.'
+      },
+      toucan: {
+        id: 'toucan', name: 'Aviari Burung Tukan', cat: 'habitat', icon: '🦜',
+        cost: 240, income: 42, interval: 13, happiness: 16, xp: 40, maxLevel: 5,
+        ground: '#4ade80', accent: '#fef08a', fence: '#065f46',
+        desc: 'Kubah tropis penuh warna dengan burung tukan ceria.'
+      },
+      elephant: {
+        id: 'elephant', name: 'Habitat Gajah Besar', cat: 'habitat', icon: '🐘',
+        cost: 380, income: 65, interval: 15, happiness: 22, xp: 55, maxLevel: 5,
+        ground: '#a3e635', accent: '#38bdf8', fence: '#713f12',
+        desc: 'Area luas dengan kolam mandi untuk gajah raksasa.'
+      },
+      gecko: {
+        id: 'gecko', name: 'Terarium Reptil', cat: 'habitat', icon: '🦎',
+        cost: 300, income: 50, interval: 13, happiness: 15, xp: 45, maxLevel: 5,
+        ground: '#bef264', accent: '#fbbf24', fence: '#4d7c0f',
+        desc: 'Terarium tropis untuk Biawak & Leopard Gecko.'
+      },
+      lion: {
+        id: 'lion', name: 'Zona Singa Savana', cat: 'habitat', icon: '🦁',
+        cost: 550, income: 95, interval: 16, happiness: 28, xp: 75, maxLevel: 5,
+        ground: '#fde047', accent: '#f59e0b', fence: '#9a3412',
+        desc: 'Bukit batu savana untuk raja hutan yang gagah.'
+      },
+
+      // FASILITAS & TOKO
+      icecream: {
+        id: 'icecream', name: 'Kios Es Krim', cat: 'shop', icon: '🍦',
+        cost: 120, income: 26, interval: 9, happiness: 8, xp: 20, maxLevel: 5,
+        ground: '#fce7f3', accent: '#f472b6', roof: '#ec4899',
+        desc: 'Es krim tropis segar favorit keluarga.'
+      },
+      restaurant: {
+        id: 'restaurant', name: 'Warung Keluarga', cat: 'shop', icon: '🍔',
+        cost: 220, income: 48, interval: 11, happiness: 12, xp: 35, maxLevel: 5,
+        ground: '#ffedd5', accent: '#fb923c', roof: '#ea580c',
+        desc: 'Makanan lezat untuk pengunjung yang lapar.'
+      },
+      souvenir: {
+        id: 'souvenir', name: 'Toko Suvenir', cat: 'shop', icon: '🎁',
+        cost: 320, income: 68, interval: 12, happiness: 14, xp: 45, maxLevel: 5,
+        ground: '#e0e7ff', accent: '#818cf8', roof: '#4f46e5',
+        desc: 'Boneka & pernak-pernik lucu khas Zoo Island.'
+      },
+      ticketbooth: {
+        id: 'ticketbooth', name: 'Loket Tiket', cat: 'shop', icon: '🎫',
+        cost: 150, income: 22, interval: 8, happiness: 10, xp: 25, maxLevel: 5,
+        ground: '#fef3c7', accent: '#10b981', roof: '#059669',
+        desc: 'Loket penjaga & pintu masuk tiket pengunjung.'
+      },
+
+      // DEKORASI & JALAN
+      path: {
+        id: 'path', name: 'Jalan Setapak', cat: 'decor', icon: '🧱',
+        cost: 10, income: 0, interval: 0, happiness: 1, xp: 2, maxLevel: 1,
+        ground: '#fde68a', accent: '#d97706',
+        desc: 'Jalan batu kayu rapi untuk pengunjung.'
+      },
+      palm: {
+        id: 'palm', name: 'Pohon Palem', cat: 'decor', icon: '🌴',
+        cost: 30, income: 0, interval: 0, happiness: 4, xp: 8, maxLevel: 1,
+        ground: '#4ade80', accent: '#15803d',
+        desc: 'Menambah kesejukan tropis di pulau.'
+      },
+      flower: {
+        id: 'flower', name: 'Taman Bunga', cat: 'decor', icon: '🌺',
+        cost: 25, income: 0, interval: 0, happiness: 5, xp: 6, maxLevel: 1,
+        ground: '#86efac', accent: '#ec4899',
+        desc: 'Bunga tropis warna-warni yang mempercantik taman.'
+      },
+      bench: {
+        id: 'bench', name: 'Bangku Taman', cat: 'decor', icon: '🪑',
+        cost: 40, income: 0, interval: 0, happiness: 6, xp: 10, maxLevel: 1,
+        ground: '#bbf7d0', accent: '#b45309',
+        desc: 'Tempat istirahat nyaman bagi keluarga.'
+      },
+      bosshouse: {
+        id: 'bosshouse', name: 'Rumah Bos Zoo', cat: 'decor', icon: '🏰',
+        cost: 1000, income: 120, interval: 14, happiness: 50, xp: 150, maxLevel: 5,
+        ground: '#fef08a', accent: '#f59e0b', roof: '#7c3aed',
+        desc: 'Vila mewah pribadi untuk Pengelola & Bos Zoo Island.'
+      }
+    };
+
+    // 200 TOKO DUNIA TAMBAHAN
+    const SHOP_THEMES = [
+      ['Kafe Kopi', '☕', '#78350f'], ['Toko Roti', '🥐', '#d97706'], ['Kedai Ramen', '🍜', '#dc2626'],
+      ['Sushi Bar', '🍣', '#0284c7'], ['Pizzeria', '🍕', '#ea580c'], ['Toko Donat', '🍩', '#ec4899'],
+      ['Kedai Boba', '🧋', '#9333ea'], ['Toko Cokelat', '🍫', '#451a03'], ['Kedai Jus', '🧃', '#16a34a'],
+      ['Toko Permen', '🍬', '#f43f5e'], ['Kios Popcorn', '🍿', '#ca8a04'], ['Toko Waffle', '🧇', '#b45309'],
+      ['Resto Steak', '🥩', '#991b1b'], ['Warung Bakso', '🍲', '#0d9488'], ['Kedai Sate', '🍢', '#c2410c'],
+      ['Resto Seafood', '🦞', '#0369a1'], ['Toko Kue', '🎂', '#db2777'], ['Kedai Gelato', '🍨', '#e11d48'],
+      ['Toko Baju', '👗', '#7c3aed'], ['Toko Sepatu', '👟', '#2563eb'], ['Toko Topi', '🧢', '#059669'],
+      ['Toko Tas', '👜', '#be185d'], ['Toko Mainan', '🧸', '#f59e0b'], ['Toko Buku', '📚', '#4f46e5'],
+      ['Apotek', '💊', '#10b981'], ['Klinik', '🏥', '#ef4444'], ['ATM Center', '🏧', '#0284c7'],
+      ['Minimarket', '🏪', '#0ea5e9'], ['Toko Kamera', '📷', '#334155'], ['Galeri Seni', '🎨', '#a855f7'],
+      ['Bioskop Mini', '🎬', '#1e293b'], ['Arcade Game', '🕹️', '#6366f1'], ['Toko Bunga', '💐', '#ec4899'],
+      ['Salon', '💇', '#db2777'], ['Spa & Pijat', '💆', '#14b8a6'], ['Toko Jam', '⌚', '#b45309'],
+      ['Toko Parfum', '🧴', '#8b5cf6'], ['Toko Musik', '🎸', '#1d4ed8'], ['Toko Sepeda', '🚲', '#15803d'],
+      ['Toko Buah', '🍉', '#16a34a']
+    ];
+    const SHOP_REGIONS = ['Tropis', 'Nusantara', 'Jepang', 'Eropa', 'Klasik'];
+    for (let i = 0; i < 200; i++) {
+      const [base, icon, roof] = SHOP_THEMES[i % SHOP_THEMES.length];
+      const reg = SHOP_REGIONS[Math.floor(i / SHOP_THEMES.length) % SHOP_REGIONS.length];
+      const id = `shop_x_${i + 1}`;
+      CATALOG[id] = {
+        id, name: `${base} ${reg} #${i + 1}`, cat: 'shop', icon,
+        cost: 90 + (i % 15) * 35,
+        income: 20 + (i % 12) * 8,
+        interval: 9 + (i % 6),
+        happiness: 6 + (i % 8),
+        xp: 18 + (i % 10) * 4,
+        maxLevel: 5, ground: '#f8fafc', accent: roof, roof,
+        desc: `${base} bergaya ${reg} untuk pengunjung.`
+      };
+    }
+
+    // 200 DEKORASI TAMBAHAN
+    const DECOR_THEMES = [
+      ['Pohon Cemara', '🌲', '#15803d'], ['Pohon Sakura', '🌸', '#f472b6'], ['Pohon Maple', '🍁', '#ea580c'],
+      ['Pohon Rindang', '🌳', '#16a34a'], ['Kaktus Gurun', '🌵', '#65a30d'], ['Bambu Hijau', '🎋', '#22c55e'],
+      ['Bunga Matahari', '🌻', '#facc15'], ['Bunga Tulip', '🌷', '#e11d48'], ['Bunga Mawar', '🌹', '#be123c'],
+      ['Jamur Hutan', '🍄', '#dc2626'], ['Air Mancur', ' fountain', '#0284c7'], ['Lampu Taman', '🏮', '#f59e0b'],
+      ['Patung Bintang', '🗽', '#64748b'], ['Tenda Kemah', '⛺', '#0f766e'], ['Payung Pantai', '⛱️', '#0ea5e9'],
+      ['Gazebo Kayu', '🛖', '#b45309'], ['Batu Taman', '🪨', '#475569'], ['Bendera Taman', '🚩', '#ef4444'],
+      ['Papan Peta', '🗺️', '#0369a1'], ['Kotak Sampah', '🗑️', '#334155'], ['Pot Tanaman', '🪴', '#15803d'],
+      ['Gerbang Lampion', '⛩️', '#b91c1c'], ['Balon Udara', '🎈', '#ec4899'], ['Patung Trofi', '🏆', '#eab308'],
+      ['Menara Kecil', '🗼', '#78350f'], ['Jembatan Mini', '🌉', '#64748b'], ['Pagar Bunga', '🌼', '#eab308'],
+      ['Kincir Angin', '🎡', '#6366f1'], ['Rumah Burung', '🪺', '#92400e'], ['Lilin Taman', '🕯️', '#f59e0b'],
+      ['Bintang Hias', '⭐', '#facc15'], ['Kristal Biru', '💠', '#0ea5e9'], ['Cangkang Kerang', '🐚', '#f9a8d4'],
+      ['Daun Tropis', '🌿', '#16a34a'], ['Semak Hijau', '☘️', '#15803d'], ['Pita Pesta', '🎀', '#db2777'],
+      ['Pohon Natal', '🎄', '#166534'], ['Bola Dunia', '🌐', '#0284c7'], ['Kompas Taman', '🧭', '#b45309'],
+      ['Taman Batu', '⛰️', '#57534e']
+    ];
+    const DECOR_STYLES = ['Mini', 'Asri', 'Mewah', 'Tropis', 'Klasik'];
+    for (let i = 0; i < 200; i++) {
+      let [base, icon, accent] = DECOR_THEMES[i % DECOR_THEMES.length];
+      if (icon === ' fountain') icon = '⛲';
+      const sty = DECOR_STYLES[Math.floor(i / DECOR_THEMES.length) % DECOR_STYLES.length];
+      const id = `decor_x_${i + 1}`;
+      CATALOG[id] = {
+        id, name: `${base} ${sty} #${i + 1}`, cat: 'decor', icon,
+        cost: 15 + (i % 12) * 12,
+        income: 0, interval: 0,
+        happiness: 2 + (i % 6),
+        xp: 4 + (i % 5) * 2,
+        maxLevel: 1, ground: '#86efac', accent,
+        desc: `Dekorasi ${base} bergaya ${sty}.`
+      };
+    }
+
+    // 100 SPESIES HEWAN TAMBAHAN (Total 106 Habitat Hewan)
+    const EXTRA_ANIMALS = [
+      ['tiger', 'Harimau Sumatera', '🐅', '#fde047', '#fed7aa', '#9a3412', 420, 72],
+      ['leopard', 'Macan Tutul', '🐆', '#fef08a', '#fde68a', '#92400e', 390, 66],
+      ['giraffe', 'Jerapah Savana', '🦒', '#bef264', '#fef08a', '#854d0e', 440, 75],
+      ['hippo', 'Kuda Nil', '🦛', '#38bdf8', '#7dd3fc', '#475569', 410, 70],
+      ['rhino', 'Badak Bercula', '🦏', '#a3e635', '#d9f99d', '#57534e', 460, 80],
+      ['gorilla', 'Gorila Rimba', '🦍', '#4ade80', '#86efac', '#14532d', 430, 74],
+      ['orangutan', 'Orangutan Borneo', '🦧', '#22c55e', '#bbf7d0', '#7c2d12', 450, 78],
+      ['monkey', 'Monyet Ekor Panjang', '🐒', '#86efac', '#fef9c3', '#78350f', 120, 24],
+      ['panda', 'Panda Raksasa', '🐼', '#bbf7d0', '#f8fafc', '#166534', 650, 115],
+      ['koala', 'Koala Australia', '🐨', '#a3e635', '#e2e8f0', '#4d7c0f', 360, 60],
+      ['kangaroo', 'Kanguru', '🦘', '#fde68a', '#fef3c7', '#b45309', 310, 52],
+      ['bear', 'Beruang Madu', '🐻', '#86efac', '#fde68a', '#713f12', 350, 58],
+      ['polarbear', 'Beruang Kutub', '🐻‍❄️', '#e0f2fe', '#ffffff', '#0284c7', 580, 102],
+      ['wolf', 'Serigala Abu-abu', '🐺', '#cbd5e1', '#f1f5f9', '#334155', 290, 48],
+      ['fox', 'Rubah Merah', '🦊', '#bbf7d0', '#fed7aa', '#c2410c', 210, 38],
+      ['raccoon', 'Rakun Lucu', '🦝', '#a7f3d0', '#e2e8f0', '#334155', 160, 30],
+      ['deer', 'Rusa Tutul', '🦌', '#86efac', '#fef3c7', '#854d0e', 170, 32],
+      ['bison', 'Bison Dataran', '🦬', '#fde68a', '#fcd34d', '#78350f', 340, 56],
+      ['ox', 'Banteng Jawa', '🐂', '#bef264', '#fef08a', '#713f12', 260, 44],
+      ['buffalo', 'Kerbau Air', '🐃', '#93c5fd', '#dbeafe', '#1e3a8a', 230, 40],
+      ['camel', 'Unta Gurun', '🐪', '#fde047', '#fef3c7', '#b45309', 280, 46],
+      ['bactrian', 'Unta Dua Punuk', '🐫', '#fcd34d', '#fef9c3', '#92400e', 300, 50],
+      ['llama', 'Llama Andes', '🦙', '#d9f99d', '#fef9c3', '#65a30d', 220, 38],
+      ['horse', 'Kuda Pon', '🐎', '#86efac', '#fde68a', '#78350f', 200, 36],
+      ['unicorn', 'Kuda Putih Langka', '🦄', '#fce7f3', '#ffffff', '#db2777', 750, 140],
+      ['boar', 'Babi Hutan', '🐗', '#bef264', '#fde68a', '#713f12', 140, 26],
+      ['pig', 'Babi Mini', '🐖', '#bbf7d0', '#fce7f3', '#be185d', 95, 20],
+      ['sheep', 'Domba Wol', '🐑', '#86efac', '#f8fafc', '#4d7c0f', 100, 21],
+      ['ram', 'Kambing Gunung', '🐏', '#cbd5e1', '#f8fafc', '#475569', 150, 28],
+      ['goat', 'Kambing Etawa', '🐐', '#a3e635', '#fef9c3', '#713f12', 110, 22],
+      ['sloth', 'Kungkang', '🦥', '#4ade80', '#dcfce7', '#166534', 240, 42],
+      ['badger', 'Luwak Madu', '🦡', '#a7f3d0', '#e2e8f0', '#334155', 190, 34],
+      ['skunk', 'Sigung', '🦨', '#bbf7d0', '#f1f5f9', '#1e293b', 130, 25],
+      ['beaver', 'Berang-berang Kayu', '🦫', '#7dd3fc', '#fef3c7', '#78350f', 210, 37],
+      ['hedgehog', 'Landak Mini', '🦔', '#bbf7d0', '#fef3c7', '#92400e', 115, 23],
+      ['squirrel', 'Tupai Terbang', '🐿️', '#86efac', '#fed7aa', '#b45309', 105, 21],
+      ['rabbit', 'Kelinci Anggora', '🐇', '#bbf7d0', '#ffffff', '#15803d', 90, 19],
+      ['mouse', 'Tikus Putih', '🐁', '#dcfce7', '#f8fafc', '#64748b', 70, 15],
+      ['hamster', 'Hamster Emas', '🐹', '#fef9c3', '#fed7aa', '#d97706', 85, 18],
+      ['bat', 'Kelelawar Buah', '🦇', '#c4b5fd', '#e0e7ff', '#312e81', 180, 33],
+      ['eagle', 'Elang Jawa', '🦅', '#bae6fd', '#fef9c3', '#78350f', 370, 62],
+      ['owl', 'Burung Hantu', '🦉', '#cbd5e1', '#fef3c7', '#475569', 260, 45],
+      ['peacock', 'Merak Hijau', '🦚', '#4ade80', '#99f6e4', '#0f766e', 330, 55],
+      ['flamingo', 'Flamingo Merah Muda', '🦩', '#7dd3fc', '#fbcfe8', '#db2777', 350, 58],
+      ['swan', 'Angsa Putih', '🦢', '#38bdf8', '#f8fafc', '#0369a1', 210, 37],
+      ['penguin', 'Penguin Kaisar', '🐧', '#e0f2fe', '#ffffff', '#0284c7', 480, 84],
+      ['parrot', 'Burung Beo Nuri', '🦜', '#86efac', '#fef08a', '#15803d', 220, 39],
+      ['dove', 'Merpati Putih', '🕊️', '#bbf7d0', '#ffffff', '#0ea5e9', 110, 22],
+      ['rooster', 'Ayam Cemani', '🐓', '#fef08a', '#fed7aa', '#9a3412', 95, 19],
+      ['turkey', 'Kalkun', '🦃', '#fde68a', '#fecaca', '#991b1b', 130, 25],
+      ['dodo', 'Burung Dodo', '🦤', '#e2e8f0', '#fef3c7', '#475569', 540, 96],
+      ['crocodile', 'Buaya Muara', '🐊', '#38bdf8', '#86efac', '#166534', 470, 82],
+      ['turtle', 'Kura-kura Aldabra', '🐢', '#7dd3fc', '#bef264', '#3f6212', 270, 46],
+      ['snake', 'Sanca Batik', '🐍', '#bef264', '#fef08a', '#4d7c0f', 290, 49],
+      ['komodo', 'Komodo Flores', '🦎', '#fde047', '#fed7aa', '#9a3412', 620, 110],
+      ['frog', 'Katak Pohon', '🐸', '#4ade80', '#99f6e4', '#065f46', 100, 20],
+      ['trex', 'Fosil T-Rex', '🦖', '#fde68a', '#fecaca', '#7f1d1d', 900, 175],
+      ['sauropod', 'Fosil Brachiosaurus', '🦕', '#bbf7d0', '#fef08a', '#166534', 860, 165],
+      ['whale', 'Paus Biru', '🐋', '#0284c7', '#7dd3fc', '#0c4a6e', 800, 150],
+      ['humpback', 'Paus Bungkuk', '🐳', '#0ea5e9', '#bae6fd', '#0369a1', 720, 132],
+      ['dolphin', 'Lumba-lumba', '🐬', '#38bdf8', '#e0f2fe', '#0284c7', 520, 92],
+      ['seal', 'Anjing Laut', '🦭', '#7dd3fc', '#f1f5f9', '#0369a1', 380, 64],
+      ['shark', 'Hiu Putih', '🦈', '#0369a1', '#7dd3fc', '#0f172a', 680, 122],
+      ['octopus', 'Gurita Raksasa', '🐙', '#38bdf8', '#fbcfe8', '#9d174d', 410, 70],
+      ['squid', 'Cumi-cumi', '🦑', '#0ea5e9', '#fde68a', '#1e3a8a', 320, 54],
+      ['fish', 'Ikan Tropis', '🐠', '#38bdf8', '#fef08a', '#0369a1', 150, 28],
+      ['blowfish', 'Ikan Buntal', '🐡', '#7dd3fc', '#fde68a', '#0c4a6e', 175, 32],
+      ['clownfish', 'Ikan Badut', '🐟', '#38bdf8', '#fed7aa', '#0284c7', 160, 30],
+      ['crab', 'Kepiting Kelapa', '🦀', '#7dd3fc', '#fecaca', '#991b1b', 190, 34],
+      ['lobster', 'Lobster Laut', '🦞', '#38bdf8', '#fca5a5', '#7f1d1d', 260, 44],
+      ['shrimp', 'Udang Karang', '🦐', '#7dd3fc', '#fed7aa', '#c2410c', 140, 26],
+      ['coral', 'Terumbu Karang', '🪸', '#0ea5e9', '#fbcfe8', '#0c4a6e', 210, 38],
+      ['jellyfish', 'Ubur-ubur', '🪼', '#0284c7', '#e9d5ff', '#581c87', 290, 50],
+      ['butterfly', 'Kupu-kupu Tropis', '🦋', '#bbf7d0', '#bae6fd', '#15803d', 180, 33],
+      ['bee', 'Lebah Madu', '🐝', '#fef08a', '#fde047', '#a16207', 130, 25],
+      ['ladybug', 'Kumbang Koksi', '🐞', '#bbf7d0', '#fecaca', '#991b1b', 110, 22],
+      ['beetle', 'Kumbang Tanduk', '🪲', '#a3e635', '#d9f99d', '#3f6212', 145, 27],
+      ['ant', 'Koloni Semut', '🐜', '#fde68a', '#fed7aa', '#78350f', 90, 18],
+      ['cricket', 'Jangkrik', '🦗', '#bef264', '#dcfce7', '#4d7c0f', 95, 19],
+      ['scorpion', 'Kalajengking', '🦂', '#fde047', '#fed7aa', '#9a3412', 240, 42],
+      ['snail', 'Siput Kebun', '🐌', '#86efac', '#fef3c7', '#65a30d', 80, 17],
+      ['cat', 'Kucing Kampung', '🐈', '#bbf7d0', '#fef3c7', '#b45309', 100, 20],
+      ['blackcat', 'Kucing Hitam', '🐈‍⬛', '#a7f3d0', '#e2e8f0', '#1e293b', 120, 24],
+      ['dog', 'Anjing Golden', '🐕', '#86efac', '#fde68a', '#92400e', 130, 25],
+      ['poodle', 'Anjing Pudel', '🐩', '#fce7f3', '#ffffff', '#be185d', 160, 29],
+      ['corgi', 'Anjing Corgi', '🐶', '#bbf7d0', '#fed7aa', '#b45309', 145, 27],
+      ['mammoth', 'Mammoth Purba', '🦣', '#e2e8f0', '#fde68a', '#475569', 820, 155],
+      ['phoenix', 'Burung Phoenix', '🐦‍🔥', '#fef08a', '#fecaca', '#b91c1c', 950, 190],
+      ['dragon', 'Naga Komodo Emas', '🐉', '#fde047', '#bbf7d0', '#065f46', 990, 210],
+      ['redpanda', 'Panda Merah', '🦊', '#86efac', '#fed7aa', '#9a3412', 410, 72],
+      ['tapir', 'Tapir Malaya', '🦡', '#4ade80', '#f1f5f9', '#14532d', 330, 56],
+      ['anoa', 'Anoa Sulawesi', '🐃', '#a3e635', '#fef3c7', '#365314', 360, 62],
+      ['babirusa', 'Babirusa', '🐗', '#bef264', '#fed7aa', '#713f12', 320, 54],
+      ['cassowary', 'Kasuari Papua', '🦤', '#4ade80', '#bae6fd', '#065f46', 430, 75],
+      ['cenderawasih', 'Cenderawasih', '🦜', '#86efac', '#fef08a', '#15803d', 540, 96],
+      ['tarsius', 'Tarsius Mini', '🐒', '#bbf7d0', '#fef9c3', '#166534', 390, 68],
+      ['bekantan', 'Bekantan', '🦧', '#4ade80', '#fed7aa', '#7c2d12', 400, 70],
+      ['maleo', 'Burung Maleo', '🐦', '#a3e635', '#fbcfe8', '#4d7c0f', 280, 48],
+      ['jalak', 'Jalak Bali', '🕊️', '#bbf7d0', '#e0f2fe', '#0284c7', 310, 53],
+      ['manta', 'Pari Manta', '🦈', '#0284c7', '#bae6fd', '#0c4a6e', 560, 100],
+
+      // GELOMBANG 2: SATWA DUNIA IKONIK TAMBAHAN (Total 175+ Habitat)
+      ['cheetah', 'Cheetah', '🐆', '#fef08a', '#fed7aa', '#92400e', 480, 84],
+      ['jaguar', 'Jaguar Amazon', '🐆', '#fde047', '#bbf7d0', '#713f12', 470, 82],
+      ['snowleopard', 'Macan Tutul Salju', '🐆', '#e2e8f0', '#f8fafc', '#475569', 590, 105],
+      ['cougar', 'Puma / Singa Gunung', '🐈', '#fde68a', '#fed7aa', '#78350f', 420, 72],
+      ['lynx', 'Lynx Eropa', '🐈', '#cbd5e1', '#f1f5f9', '#475569', 360, 62],
+      ['caracal', 'Caracal', '🐈', '#fde68a', '#fef3c7', '#b45309', 350, 60],
+      ['ocelot', 'Ocelot', '🐆', '#bef264', '#fef08a', '#78350f', 310, 52],
+      ['hyena', 'Hyena Tutul', '🐕', '#fde68a', '#e2e8f0', '#713f12', 300, 50],
+      ['jackal', 'Jackal', '🦊', '#fef08a', '#fed7aa', '#92400e', 240, 40],
+      ['fennec', 'Rubah Fennec', '🦊', '#fef9c3', '#fde68a', '#d97706', 290, 49],
+      ['arcticfox', 'Rubah Arktik', '🦊', '#e0f2fe', '#ffffff', '#0284c7', 370, 64],
+      ['capybara', 'Capybara', '🐹', '#86efac', '#bae6fd', '#65a30d', 340, 58],
+      ['meerkat', 'Meerkat', '🐿️', '#fde68a', '#fef3c7', '#a16207', 230, 39],
+      ['lemur', 'Lemur Ekor Cincin', '🐒', '#4ade80', '#e2e8f0', '#166534', 320, 55],
+      ['chimpanzee', 'Simpanse', '🦍', '#4ade80', '#bbf7d0', '#14532d', 410, 70],
+      ['baboon', 'Babun', '🐒', '#bef264', '#fde68a', '#713f12', 270, 46],
+      ['mandrill', 'Mandrill', '🐒', '#22c55e', '#fca5a5', '#166534', 350, 60],
+      ['gibbon', 'Owa Jawa', '🦧', '#4ade80', '#dcfce7', '#15803d', 380, 65],
+      ['proboscis', 'Kera Hidung Panjang', '🐒', '#86efac', '#fed7aa', '#7c2d12', 330, 56],
+      ['anteater', 'Trenggiling / Anteater', '🦡', '#bef264', '#e2e8f0', '#4d7c0f', 280, 48],
+      ['armadillo', 'Armadillo', '🦔', '#fde68a', '#cbd5e1', '#713f12', 250, 43],
+      ['platypus', 'Platipus', '🦫', '#7dd3fc', '#fde68a', '#0369a1', 460, 80],
+      ['echidna', 'Echidna', '🦔', '#bbf7d0', '#fed7aa', '#78350f', 310, 53],
+      ['wombat', 'Wombat', '🐻', '#a3e635', '#fef3c7', '#4d7c0f', 330, 56],
+      ['quokka', 'Quokka', '🐹', '#86efac', '#fef9c3', '#15803d', 390, 68],
+      ['tasmaniandevil', 'Tasmanian Devil', '🦡', '#cbd5e1', '#fecaca', '#1e293b', 400, 70],
+      ['moose', 'Rusa Besar (Moose)', '🦌', '#bbf7d0', '#e2e8f0', '#713f12', 430, 74],
+      ['reindeer', 'Rusa Kutub', '🦌', '#e0f2fe', '#f8fafc', '#0284c7', 380, 65],
+      ['elk', 'Elk', '🦌', '#86efac', '#fde68a', '#78350f', 320, 54],
+      ['antelope', 'Antelop', '🦌', '#fde047', '#fef3c7', '#854d0e', 260, 44],
+      ['wildebeest', 'Wildebeest', '🐂', '#fef08a', '#cbd5e1', '#57534e', 310, 52],
+      ['yak', 'Yak Tibet', '🐂', '#cbd5e1', '#e2e8f0', '#334155', 340, 58],
+      ['alpaca', 'Alpaca', '🦙', '#bbf7d0', '#fef9c3', '#65a30d', 240, 41],
+      ['narwhal', 'Narwhal', '🐋', '#0284c7', '#e0f2fe', '#0c4a6e', 760, 142],
+      ['beluga', 'Paus Beluga', '🐳', '#0ea5e9', '#f8fafc', '#0369a1', 640, 116],
+      ['orca', 'Paus Orca', '🐋', '#0369a1', '#e2e8f0', '#0f172a', 780, 148],
+      ['walrus', 'Walrus', '🦭', '#bae6fd', '#fde68a', '#0369a1', 490, 86],
+      ['manatee', 'Manatee / Dugong', '🦭', '#38bdf8', '#cbd5e1', '#0284c7', 420, 72],
+      ['hammerhead', 'Hiu Martil', '🦈', '#0369a1', '#7dd3fc', '#0f172a', 630, 112],
+      ['stingray', 'Ikan Pari', '🐟', '#0ea5e9', '#bae6fd', '#0369a1', 290, 50],
+      ['seahorse', 'Kuda Laut', '🐠', '#38bdf8', '#fef08a', '#0284c7', 220, 38],
+      ['axolotl', 'Axolotl', '🦎', '#bae6fd', '#fbcfe8', '#db2777', 410, 72],
+      ['salamander', 'Salamander Raksasa', '🦎', '#7dd3fc', '#bef264', '#3f6212', 260, 45],
+      ['chameleon', 'Bunglon', '🦎', '#4ade80', '#fde047', '#15803d', 240, 41],
+      ['iguana', 'Iguana Hijau', '🦎', '#4ade80', '#bbf7d0', '#166534', 250, 43],
+      ['alligator', 'Aligator Amerika', '🐊', '#38bdf8', '#86efac', '#14532d', 450, 78],
+      ['cobra', 'Kobra Raja', '🐍', '#fde047', '#fed7aa', '#713f12', 440, 76],
+      ['anaconda', 'Anaconda Hijau', '🐍', '#22c55e', '#bef264', '#14532d', 460, 80],
+      ['boa', 'Boa Konstriktor', '🐍', '#bef264', '#fde68a', '#78350f', 330, 56],
+      ['ostrich', 'Burung Unta', '🐦', '#fde68a', '#fef3c7', '#854d0e', 300, 52],
+      ['emu', 'Burung Emu', '🐦', '#bef264', '#e2e8f0', '#4d7c0f', 280, 48],
+      ['kiwi', 'Burung Kiwi', '🐦', '#86efac', '#fed7aa', '#166534', 370, 64],
+      ['albatross', 'Albatros', '🕊️', '#bae6fd', '#ffffff', '#0369a1', 350, 60],
+      ['pelican', 'Pelikan', '🦆', '#7dd3fc', '#fef9c3', '#0284c7', 270, 46],
+      ['stork', 'Bangau', '🕊️', '#e0f2fe', '#f8fafc', '#0369a1', 250, 42],
+      ['heron', 'Kuntul', '🕊️', '#bae6fd', '#e2e8f0', '#0284c7', 220, 38],
+      ['condor', 'Kondor Andes', '🦅', '#cbd5e1', '#fef3c7', '#334155', 440, 76],
+      ['falcon', 'Elang Peregrin', '🦅', '#bae6fd', '#e2e8f0', '#0369a1', 420, 72],
+      ['vulture', 'Burung Nasar', '🦅', '#fde68a', '#cbd5e1', '#57534e', 290, 50],
+      ['kingfisher', 'Raja Udang', '🐦', '#7dd3fc', '#fed7aa', '#0284c7', 210, 36],
+      ['hummingbird', 'Kolibri', '🐦', '#bbf7d0', '#fbcfe8', '#15803d', 230, 39],
+      ['woodpecker', 'Burung Pelatuk', '🐦', '#86efac', '#fecaca', '#713f12', 190, 33],
+      ['magpie', 'Murai Batu', '🐦', '#bbf7d0', '#e2e8f0', '#1e293b', 180, 31],
+      ['tarantula', 'Tarantula', '🕷️', '#fde68a', '#e2e8f0', '#713f12', 200, 35],
+      ['mantis', 'Belalang Sembah', '🦗', '#4ade80', '#bbf7d0', '#15803d', 160, 28],
+      ['firefly', 'Kunang-kunang', '🪲', '#bef264', '#fef08a', '#3f6212', 190, 33],
+      ['dragonfly', 'Capung', '🦋', '#7dd3fc', '#bbf7d0', '#0284c7', 150, 26],
+      ['moth', 'Ngengat Bulan', '🦋', '#e0f2fe', '#fef9c3', '#4f46e5', 175, 30]
+    ];
+
+    EXTRA_ANIMALS.forEach(([id, name, icon, ground, accent, fence, cost, income]) => {
+      CATALOG[id] = {
+        id, name, cat: 'habitat', icon,
+        cost, income, interval: 11 + Math.floor(Math.random() * 5),
+        happiness: Math.max(6, Math.round(income / 4)),
+        xp: Math.max(15, Math.round(cost / 10)),
+        maxLevel: 5, ground, accent, fence,
+        desc: `Habitat khusus untuk ${name}.`
+      };
+    });
+
+    // =========================================================================
+    // 2. AUDIO SYSTEM (WEB AUDIO API)
+    // =========================================================================
+    const Sound = {
+      ctx: null,
+      enabled: true,
+      musicEnabled: true,
+      musicTimer: null,
+      musicStep: 0,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      startMusic() {
+        if (this.musicTimer || !this.musicEnabled) return;
+        this.init();
+        // Melodi ceria ramah anak (gaya kotak musik / kalimba lembut: Bintang Kecil / Twinkle)
+        const melody = [
+          523.25, 523.25, 783.99, 783.99, 880.00, 880.00, 783.99, 0,
+          698.46, 698.46, 659.25, 659.25, 587.33, 587.33, 523.25, 0,
+          783.99, 783.99, 698.46, 698.46, 659.25, 659.25, 587.33, 0,
+          783.99, 783.99, 698.46, 698.46, 659.25, 659.25, 587.33, 0,
+          523.25, 523.25, 783.99, 783.99, 880.00, 880.00, 783.99, 0,
+          698.46, 698.46, 659.25, 659.25, 587.33, 587.33, 523.25, 0
+        ];
+        const bass = [
+          261.63, 0, 261.63, 0, 349.23, 0, 261.63, 0,
+          293.66, 0, 261.63, 0, 196.00, 0, 261.63, 0,
+          261.63, 0, 196.00, 0, 261.63, 0, 196.00, 0,
+          261.63, 0, 196.00, 0, 261.63, 0, 196.00, 0,
+          261.63, 0, 261.63, 0, 349.23, 0, 261.63, 0,
+          293.66, 0, 261.63, 0, 196.00, 0, 261.63, 0
+        ];
+        this.musicTimer = setInterval(() => {
+          if (!this.musicEnabled || !this.ctx) return;
+          const idx = this.musicStep % melody.length;
+          const note = melody[idx];
+          const bNote = bass[idx];
+          if (note > 0) {
+            this.playTone(note, 'sine', 0.45, 0.11, null, true);
+          }
+          if (bNote > 0) {
+            this.playTone(bNote, 'triangle', 0.55, 0.065, null, true);
+          }
+          this.musicStep++;
+        }, 430);
+      },
+      stopMusic() {
+        if (this.musicTimer) {
+          clearInterval(this.musicTimer);
+          this.musicTimer = null;
+        }
+      },
+      toggleMusic() {
+        this.musicEnabled = !this.musicEnabled;
+        if (this.musicEnabled) {
+          this.startMusic();
+        } else {
+          this.stopMusic();
+        }
+        return this.musicEnabled;
+      },
+      playTone(freq, type = 'sine', dur = 0.12, vol = 0.12, slide = null, isMusic = false) {
+        if (isMusic ? !this.musicEnabled : !this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        if (slide) {
+          osc.frequency.exponentialRampToValueAtTime(slide, this.ctx.currentTime + dur);
+        }
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + dur);
+      },
+      coin() {
+        this.playTone(980, 'sine', 0.1, 0.045);
+        setTimeout(() => this.playTone(1320, 'sine', 0.18, 0.045), 60);
+      },
+      build() {
+        this.playTone(320, 'triangle', 0.1, 0.16, 520);
+        setTimeout(() => this.playTone(540, 'triangle', 0.14, 0.12, 680), 70);
+      },
+      upgrade() {
+        [523, 659, 784, 1046].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.15, 0.12), i * 65);
+        });
+      },
+      remove() {
+        this.playTone(260, 'sawtooth', 0.15, 0.08, 110);
+      },
+      click() {
+        this.playTone(620, 'sine', 0.05, 0.06);
+      },
+      happy() {
+        this.playTone(720, 'sine', 0.09, 0.1, 960);
+      }
+    };
+
+    // =========================================================================
+    // 3. STATE UTAMA GAME
+    // =========================================================================
+    const FASHION_SHOP = {
+      shirt: [
+        { id: 'sh_tropis', name: 'Kaos Tropis', icon: '👕', color: '#10b981', cost: 0 },
+        { id: 'sh_safari', name: 'Kemeja Safari', icon: '🧥', color: '#d97706', cost: 120 },
+        { id: 'sh_ranger', name: 'Jaket Ranger', icon: '🦺', color: '#15803d', cost: 220 },
+        { id: 'sh_ocean', name: 'Polo Laut Biru', icon: '👔', color: '#0284c7', cost: 180 },
+        { id: 'sh_sunset', name: 'Kaos Sunset', icon: '🧡', color: '#f97316', cost: 150 },
+        { id: 'sh_royal', name: 'Jas Pengelola', icon: '🤵', color: '#312e81', cost: 450 },
+        { id: 'sh_flamingo', name: 'Kemeja Flamingo', icon: '🩷', color: '#ec4899', cost: 190 },
+        { id: 'sh_arctic', name: 'Jaket Kutub', icon: '🧥', color: '#38bdf8', cost: 260 },
+        { id: 'sh_savana', name: 'Rompi Savana', icon: '🦺', color: '#b45309', cost: 240 },
+        { id: 'sh_ninja', name: 'Kaos Hitam Pro', icon: '🖤', color: '#0f172a', cost: 280 },
+        { id: 'sh_emerald', name: 'Jas Zamrud', icon: '💚', color: '#047857', cost: 390 },
+        { id: 'sh_crimson', name: 'Jaket Merah', icon: '❤️', color: '#dc2626', cost: 210 },
+        { id: 'sh_lavender', name: 'Hoodie Ungu', icon: '💜', color: '#7c3aed', cost: 230 },
+        { id: 'sh_golden', name: 'Jas Sultan Emas', icon: '✨', color: '#ca8a04', cost: 650 }
+      ],
+      pants: [
+        { id: 'pt_jeans', name: 'Jeans Biru', icon: '👖', color: '#1e3a8a', cost: 0 },
+        { id: 'pt_cargo', name: 'Celana Kargo', icon: '🩳', color: '#57534e', cost: 90 },
+        { id: 'pt_khaki', name: 'Celana Khaki', icon: '👖', color: '#a16207', cost: 130 },
+        { id: 'pt_black', name: 'Celana Hitam', icon: '🖤', color: '#0f172a', cost: 160 },
+        { id: 'pt_olive', name: 'Celana Olive', icon: '🌿', color: '#3f6212', cost: 140 },
+        { id: 'pt_gold', name: 'Celana Sultan', icon: '✨', color: '#ca8a04', cost: 380 },
+        { id: 'pt_white', name: 'Celana Putih', icon: '🤍', color: '#e2e8f0', cost: 150 },
+        { id: 'pt_red', name: 'Celana Merah', icon: '❤️', color: '#b91c1c', cost: 170 },
+        { id: 'pt_sky', name: 'Jeans Biru Muda', icon: '🩵', color: '#0ea5e9', cost: 145 },
+        { id: 'pt_purple', name: 'Celana Ungu', icon: '💜', color: '#6d28d9', cost: 185 },
+        { id: 'pt_brown', name: 'Celana Cokelat', icon: '🤎', color: '#78350f', cost: 135 },
+        { id: 'pt_short_beach', name: 'Pendek Pantai', icon: '🩳', color: '#06b6d4', cost: 110 },
+        { id: 'pt_emerald', name: 'Celana Zamrud', icon: '💚', color: '#065f46', cost: 210 },
+        { id: 'pt_platinum', name: 'Celana Platinum', icon: '💎', color: '#475569', cost: 420 }
+      ],
+      acc: [
+        { id: 'ac_none', name: 'Tidak Ada', icon: '🚫', cost: 0 },
+        { id: 'ac_hat', name: 'Topi Rimba', icon: '🤠', hatColor: '#92400e', cost: 100 },
+        { id: 'ac_glasses', name: 'Kacamata Hitam', icon: '🕶️', glasses: true, cost: 150 },
+        { id: 'ac_bag', name: 'Ransel Petualang', icon: '🎒', backpack: '#0f766e', cost: 180 },
+        { id: 'ac_cap', name: 'Topi Pantai', icon: '🧢', hatColor: '#ef4444', cost: 110 },
+        { id: 'ac_crown', name: 'Mahkota Emas', icon: '👑', crown: true, cost: 600 },
+        { id: 'ac_cap_blue', name: 'Topi Biru', icon: '🧢', hatColor: '#0284c7', cost: 120 },
+        { id: 'ac_hat_white', name: 'Topi Safari Putih', icon: '🤍', hatColor: '#f8fafc', cost: 160 },
+        { id: 'ac_hat_green', name: 'Topi Ranger', icon: '💚', hatColor: '#15803d', cost: 140 },
+        { id: 'ac_hat_pink', name: 'Topi Pink', icon: '🩷', hatColor: '#ec4899', cost: 135 },
+        { id: 'ac_bag_red', name: 'Ransel Merah', icon: '🎒', backpack: '#dc2626', cost: 200 },
+        { id: 'ac_bag_gold', name: 'Ransel Emas', icon: '🎒', backpack: '#ca8a04', cost: 320 },
+        { id: 'ac_crown_combo', name: 'Mahkota + Kacamata', icon: '😎', crown: true, glasses: true, cost: 780 },
+        { id: 'ac_vip', name: 'Set VIP Pengelola', icon: '🌟', crown: true, glasses: true, backpack: '#4f46e5', cost: 990 }
+      ],
+      hair: [
+        { id: 'hr_short', name: 'Pendek Rapi', icon: '💇', style: 'short', cost: 0 },
+        { id: 'hr_spiky', name: 'Spiky Keren', icon: '⚡', style: 'spiky', cost: 80 },
+        { id: 'hr_long', name: 'Panjang', icon: '👩‍🦰', style: 'long', cost: 90 },
+        { id: 'hr_bun', name: 'Kuncir Atas', icon: '👱', style: 'bun', cost: 100 },
+        { id: 'hr_afro', name: 'Afro Kribo', icon: '🧑‍🦱', style: 'afro', cost: 120 },
+        { id: 'hr_mohawk', name: 'Mohawk', icon: '🎸', style: 'mohawk', cost: 150 }
+      ],
+      hairColor: [
+        { id: 'hc_black', name: 'Hitam', icon: '🖤', color: '#1e293b', cost: 0 },
+        { id: 'hc_brown', name: 'Cokelat', icon: '🤎', color: '#78350f', cost: 50 },
+        { id: 'hc_blonde', name: 'Pirang', icon: '💛', color: '#eab308', cost: 70 },
+        { id: 'hc_red', name: 'Merah', icon: '❤️', color: '#dc2626', cost: 80 },
+        { id: 'hc_blue', name: 'Biru Laut', icon: '💙', color: '#0284c7', cost: 90 },
+        { id: 'hc_purple', name: 'Ungu', icon: '💜', color: '#7c3aed', cost: 95 },
+        { id: 'hc_silver', name: 'Putih Perak', icon: '🤍', color: '#cbd5e1', cost: 110 },
+        { id: 'hc_pink', name: 'Pink', icon: '🩷', color: '#ec4899', cost: 100 }
+      ],
+      mustache: [
+        { id: 'ms_none', name: 'Polos', icon: '🚫', style: 'none', cost: 0 },
+        { id: 'ms_thin', name: 'Kumis Tipis', icon: '👨', style: 'thin', cost: 60 },
+        { id: 'ms_thick', name: 'Kumis Tebal', icon: '🧔', style: 'thick', cost: 85 },
+        { id: 'ms_handle', name: 'Kumis Melengkung', icon: '🥸', style: 'handlebar', cost: 120 },
+        { id: 'ms_beard', name: 'Jenggot Rapi', icon: '🧙', style: 'beard', cost: 140 }
+      ],
+      skin: [
+        { id: 'sk_fair', name: 'Putih Cerah', icon: '🏻', color: '#ffdbac', cost: 0 },
+        { id: 'sk_light', name: 'Kuning Langsat', icon: '🏼', color: '#fed7aa', cost: 0 },
+        { id: 'sk_tan', name: 'Sawo Matang', icon: '🏽', color: '#e0ac69', cost: 0 },
+        { id: 'sk_brown', name: 'Cokelat Eksotis', icon: '🏾', color: '#c68642', cost: 0 },
+        { id: 'sk_dark', name: 'Gelap Manis', icon: '🏿', color: '#8d5524', cost: 0 }
+      ],
+      shoes: [
+        { id: 'sp_black', name: 'Sepatu Hitam', icon: '👞', color: '#1e293b', cost: 0 },
+        { id: 'sp_white', name: 'Sneakers Putih', icon: '👟', color: '#f8fafc', cost: 90 },
+        { id: 'sp_red', name: 'Sepatu Merah', icon: '👟', color: '#dc2626', cost: 110 },
+        { id: 'sp_blue', name: 'Sepatu Biru', icon: '👟', color: '#0284c7', cost: 110 },
+        { id: 'sp_boots', name: 'Boots Safari', icon: '🥾', color: '#78350f', cost: 150 },
+        { id: 'sp_green', name: 'Sneakers Hijau', icon: '👟', color: '#16a34a', cost: 120 },
+        { id: 'sp_pink', name: 'Sepatu Pink', icon: '👟', color: '#ec4899', cost: 125 },
+        { id: 'sp_purple', name: 'Sepatu Ungu', icon: '👟', color: '#7c3aed', cost: 130 },
+        { id: 'sp_gold', name: 'Sepatu Sultan Emas', icon: '✨', color: '#facc15', cost: 420 }
+      ]
+    };
+
+    let state = {
+      coins: 500,
+      gems: 15,
+      xp: 0,
+      level: 1,
+      happiness: 85,
+      grid: [], // 12x12 berisi objek bangunan atau null
+      missions: [],
+      stats: {
+        habitatsBuilt: 0,
+        coinsCollected: 0,
+        animalsFed: 0
+      },
+      owner: {
+        name: 'Boss Zoo',
+        shirt: 'sh_tropis',
+        pants: 'pt_jeans',
+        shoes: 'sp_black',
+        acc: 'ac_none',
+        hair: 'hr_short',
+        hairColor: 'hc_black',
+        mustache: 'ms_none',
+        skin: 'sk_light',
+        eyes: 'ey_normal',
+        owned: ['sh_tropis', 'pt_jeans', 'sp_black', 'ac_none', 'hr_short', 'hc_black', 'ms_none', 'sk_fair', 'sk_light', 'sk_tan', 'sk_brown', 'sk_dark', 'ey_normal']
+      },
+      inventory: {} // Menyimpan jumlah habitat/toko/dekorasi tersimpan di tas { [typeId]: count }
+    };
+
+    let ownerEntity = {
+      gx: 12,
+      gy: 17,
+      targetX: 12,
+      targetY: 16,
+      facing: 'down',
+      walkPhase: 0,
+      waitTimer: 0,
+      speed: 1.05
+    };
+    let activeFashionTab = 'shirt';
+    let activeInvTab = 'all';
+    let avatarPreviewAngle = 0;
+
+    // State UI & Interaksi
+    let activeCategory = 'habitat';
+    let habitatSearchQuery = '';
+    let selectedBuildId = null;
+    let bulldozeMode = false;
+    let inspectedCell = null; // {x, y}
+    let inspectedVisitor = null; // objek pengunjung terpilih
+    let hoveredCell = null; // {x, y}
+
+    // State Kamera
+    const camera = {
+      x: 0,
+      y: 0,
+      zoom: 1,
+      targetZoom: 1
+    };
+
+    // Entitas Animasi
+    let visitors = [];
+    let staffMembers = [];
+    let floatingTexts = [];
+    let particles = [];
+    let waveTime = 0;
+    let isZooOpen = true; // Berdasarkan jam game 07:00 - 18:00
+    let gameMinutes = 8 * 60; // Mulai pukul 08:00 pagi di dalam game
+    let ownerSleeping = false;
+
+    function updateGameClock(dt) {
+      // Kecepatan waktu game diperlambat: 2 menit game per detik nyata (~12 menit nyata per hari game)
+      gameMinutes = (gameMinutes + dt * 2) % (24 * 60);
+      const h = Math.floor(gameMinutes / 60);
+      const m = Math.floor(gameMinutes % 60);
+      const open = h >= 7 && h < 18;
+      const text = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      return { h, m, open, text };
+    }
+
+    // =========================================================================
+    // 4. INISIALISASI KANVAS & RESIZE
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      canvas.style.width = window.innerWidth + 'px';
+      canvas.style.height = window.innerHeight + 'px';
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function resetCamera() {
+      camera.x = 0;
+      camera.y = -20;
+      const minDim = Math.min(window.innerWidth, window.innerHeight);
+      camera.zoom = Math.max(0.45, Math.min(0.88, minDim / 1100));
+      camera.targetZoom = camera.zoom;
+    }
+
+    // Konversi Koordinat Grid Isometrik <-> Layar
+    function gridToScreen(gx, gy) {
+      const isoX = (gx - gy) * (TILE_W / 2);
+      const isoY = (gx + gy) * (TILE_H / 2) - (GRID_SIZE * TILE_H) / 2;
+      const sx = window.innerWidth / 2 + (isoX + camera.x) * camera.zoom;
+      const sy = window.innerHeight / 2 + (isoY + camera.y) * camera.zoom;
+      return { x: sx, y: sy };
+    }
+
+    function screenToGrid(sx, sy) {
+      const wx = (sx - window.innerWidth / 2) / camera.zoom - camera.x;
+      const wy = (sy - window.innerHeight / 2) / camera.zoom - camera.y + (GRID_SIZE * TILE_H) / 2;
+      const gx = Math.floor((wx / (TILE_W / 2) + wy / (TILE_H / 2)) / 2);
+      const gy = Math.floor((wy / (TILE_H / 2) - wx / (TILE_W / 2)) / 2);
+      if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE) {
+        return { x: gx, y: gy };
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 5. MISI HARIAN & PENYIMPANAN
+    // =========================================================================
+    function createDefaultMissions() {
+      return [
+        { id: 'm1', text: 'Bangun 2 habitat baru', target: 2, progress: 0, rewardCoins: 200, rewardGems: 5, claimed: false },
+        { id: 'm2', text: 'Kumpulkan 400 koin', target: 400, progress: 0, rewardCoins: 150, rewardGems: 4, claimed: false },
+        { id: 'm3', text: 'Beri makan/rawat hewan 3x', target: 3, progress: 0, rewardCoins: 120, rewardGems: 3, claimed: false }
+      ];
+    }
+
+    function initDefaultIsland() {
+      state.coins = 850;
+      state.gems = 20;
+      state.xp = 20;
+      state.level = 1;
+      state.grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+      state.missions = createDefaultMissions();
+      state.stats = { habitatsBuilt: 0, coinsCollected: 0, animalsFed: 0 };
+
+      // Jalan setapak utama dari dermaga (x=12, y=23) menuju alun-alun tengah
+      for (let y = 14; y <= 23; y++) {
+        placeDirect(12, y, 'path');
+      }
+      for (let x = 9; x <= 15; x++) {
+        placeDirect(x, 16, 'path');
+      }
+
+      // Loket Tiket & Penjaga di dekat gerbang dermaga
+      placeDirect(11, 21, 'ticketbooth', true);
+
+      // 1 Kandang Zebra awal di sisi kiri jalan utama
+      placeDirect(10, 14, 'zebra', true);
+      // 1 Kios Es Krim di sisi kanan jalan utama
+      placeDirect(14, 15, 'icecream');
+      // Rumah Bos Zoo pribadi di dekat alun-alun utama
+      placeDirect(15, 13, 'bosshouse');
+      // Pohon palem dan bunga tropis menyebar di pulau luas
+      placeDirect(4, 4, 'palm');
+      placeDirect(19, 4, 'palm');
+      placeDirect(20, 19, 'palm');
+      placeDirect(4, 19, 'palm');
+      placeDirect(11, 17, 'flower');
+      placeDirect(13, 17, 'flower');
+
+      recalculateHappiness();
+    }
+
+    function placeDirect(x, y, typeId, withReadyCoins = false) {
+      const def = CATALOG[typeId];
+      if (!def) return;
+      state.grid[y][x] = {
+        typeId,
+        level: 1,
+        adults: def.cat === 'habitat' ? 1 : 0, // 1 hewan saja saat pertama dibeli
+        babies: 0, // Jumlah bayi hewan hasil perkawinan
+        timer: withReadyCoins ? def.interval : Math.random() * 4,
+        readyCoins: withReadyCoins ? def.income : 0,
+        lastFed: 0,
+        animOffset: Math.random() * Math.PI * 2
+      };
+    }
+
+    function saveGame(showToast = false) {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        if (showToast) toast('💾 Progres berhasil disimpan!');
+      } catch (e) {
+        if (showToast) toast('Gagal menyimpan data lokal.');
+      }
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.grid) && parsed.grid.length === GRID_SIZE) {
+            state = parsed;
+            if (!state.missions || state.missions.length === 0) {
+              state.missions = createDefaultMissions();
+            }
+            if (!state.owner) {
+              state.owner = {
+                name: 'Boss Zoo',
+                shirt: 'sh_tropis',
+                pants: 'pt_jeans',
+                shoes: 'sp_black',
+                acc: 'ac_none',
+                hair: 'hr_short',
+                hairColor: 'hc_black',
+                mustache: 'ms_none',
+                skin: 'sk_light',
+                eyes: 'ey_normal',
+                owned: ['sh_tropis', 'pt_jeans', 'sp_black', 'ac_none', 'hr_short', 'hc_black', 'ms_none', 'sk_fair', 'sk_light', 'sk_tan', 'sk_brown', 'sk_dark', 'ey_normal']
+              };
+            } else {
+              if (!state.owner.shoes) state.owner.shoes = 'sp_black';
+              if (!state.owner.hair) state.owner.hair = 'hr_short';
+              if (!state.owner.hairColor) state.owner.hairColor = 'hc_black';
+              if (!state.owner.mustache) state.owner.mustache = 'ms_none';
+              if (!state.owner.skin) state.owner.skin = 'sk_light';
+              if (!state.owner.eyes) state.owner.eyes = 'ey_normal';
+              ['sp_black', 'hr_short', 'hc_black', 'ms_none', 'sk_fair', 'sk_light', 'sk_tan', 'sk_brown', 'sk_dark', 'ey_normal'].forEach(id => {
+                if (!state.owner.owned.includes(id)) state.owner.owned.push(id);
+              });
+            }
+            if (!state.inventory) {
+              state.inventory = {};
+            }
+            recalculateHappiness();
+            return true;
+          }
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    // =========================================================================
+    // 6. MEKANIKA GAME, XP, KEBAHAGIAAN & PENGUNJUNG
+    // =========================================================================
+    function xpForNextLevel(lvl) {
+      return lvl * 120;
+    }
+
+    function addXP(amount) {
+      state.xp += amount;
+      let needed = xpForNextLevel(state.level);
+      while (state.xp >= needed) {
+        state.xp -= needed;
+        state.level += 1;
+        state.coins += state.level * 100;
+        state.gems += 5;
+        toast(`🎉 Naik ke Level ${state.level}! Bonus 💰${state.level * 100} & 💎5`);
+        Sound.upgrade();
+        needed = xpForNextLevel(state.level);
+      }
+    }
+
+    function recalculateHappiness() {
+      let score = 55;
+      let count = 0;
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (cell) {
+            const def = CATALOG[cell.typeId];
+            score += def.happiness * (1 + (cell.level - 1) * 0.25);
+            count++;
+          }
+        }
+      }
+      state.happiness = Math.min(100, Math.round(score));
+    }
+
+    function updateMission(id, add) {
+      const m = state.missions.find(item => item.id === id);
+      if (m && !m.claimed) {
+        m.progress = Math.min(m.target, m.progress + add);
+      }
+      updateMissionBadge();
+    }
+
+    function updateMissionBadge() {
+      const hasReady = state.missions.some(m => !m.claimed && m.progress >= m.target);
+      document.getElementById('badge-missions').classList.toggle('hidden', !hasReady);
+    }
+
+    function getTargetVisitorCount() {
+      let attractions = 0;
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (cell) {
+            const cat = CATALOG[cell.typeId].cat;
+            if (cat === 'habitat' || cat === 'shop') attractions++;
+          }
+        }
+      }
+      return Math.min(45, Math.max(6, attractions * 3 + Math.floor(state.happiness / 15)));
+    }
+
+    function getAttractionTiles() {
+      const list = [];
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (cell) {
+            const cat = CATALOG[cell.typeId].cat;
+            if (cat === 'habitat' || cat === 'shop') {
+              list.push({ x, y, cell });
+            }
+          }
+        }
+      }
+      return list;
+    }
+
+    function getTilesByFilter(fn) {
+      const list = [];
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (cell && fn(cell, CATALOG[cell.typeId])) {
+            list.push({ x, y, cell });
+          }
+        }
+      }
+      return list;
+    }
+
+    const VISITOR_NAMES = ['Budi', 'Siti', 'Raka', 'Nadia', 'Dika', 'Putri', 'Andi', 'Rina', 'Fajar', 'Lestari', 'Dimas', 'Ayu', 'Taufik', 'Mega', 'Gilang', 'Dewi', 'Reza', 'Sari'];
+    const VISITOR_COLORS = ['#ef4444', '#3b82f6', '#a855f7', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#f97316'];
+    const SKIN_TONES = ['#fed7aa', '#fdba74', '#e0ac69', '#c68642', '#ffdbac'];
+    const HAIR_COLORS = ['#1e293b', '#3f2a14', '#78350f', '#0f172a', '#451a03'];
+    const PANTS_COLORS = ['#1e3a8a', '#334155', '#475569', '#0f766e', '#7c2d12', '#1f2937'];
+    const VISITOR_TYPES = [
+      { id: 'keluarga', label: 'Keluarga', icon: '👨‍👩‍👧', speed: 0.72 },
+      { id: 'pasangan', label: 'Pasangan', icon: '👫', speed: 0.8 },
+      { id: 'wisatawan', label: 'Wisatawan', icon: '📸', speed: 0.78 },
+      { id: 'anak', label: 'Anak-anak', icon: '🧒', speed: 1.08 }
+    ];
+    const HAPPY_EMOJIS = ['😍', '❤️', '🤩', '😄', '🥰'];
+
+    function spawnVisitor() {
+      const typeInfo = VISITOR_TYPES[Math.floor(Math.random() * VISITOR_TYPES.length)];
+      const name = VISITOR_NAMES[Math.floor(Math.random() * VISITOR_NAMES.length)];
+      const hasChild = typeInfo.id === 'keluarga';
+      const hasPartner = typeInfo.id === 'pasangan';
+
+      visitors.push({
+        id: Math.random().toString(36).slice(2, 9),
+        name,
+        type: typeInfo.id,
+        typeLabel: typeInfo.label,
+        typeIcon: typeInfo.icon,
+        gx: 12 + (Math.random() - 0.5) * 0.4,
+        gy: GRID_SIZE - 0.6,
+        targetX: 12,
+        targetY: 16.5,
+        facing: 'up', // left | right | up | down
+        speed: typeInfo.speed + (Math.random() * 0.15 - 0.05),
+        shirtColor: VISITOR_COLORS[Math.floor(Math.random() * VISITOR_COLORS.length)],
+        pantsColor: PANTS_COLORS[Math.floor(Math.random() * PANTS_COLORS.length)],
+        skinTone: SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)],
+        hairColor: HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)],
+        hairStyle: Math.floor(Math.random() * 3), // 0: pendek, 1: panjang, 2: kuncir/poni
+        hatColor: (typeInfo.id === 'wisatawan' || Math.random() > 0.65) ? '#fde047' : null,
+        hasBackpack: typeInfo.id === 'wisatawan',
+        hasCamera: typeInfo.id === 'wisatawan' || Math.random() > 0.72,
+        hasChild,
+        hasPartner,
+        partnerShirt: VISITOR_COLORS[Math.floor(Math.random() * VISITOR_COLORS.length)],
+        childShirt: VISITOR_COLORS[Math.floor(Math.random() * VISITOR_COLORS.length)],
+        hunger: 15 + Math.random() * 35,
+        energy: 70 + Math.random() * 30,
+        curiosity: 65 + Math.random() * 35,
+        spent: 0,
+        visitsLeft: 3 + Math.floor(Math.random() * 3),
+        state: 'walking', // walking | viewing | eating | resting | leaving
+        activityText: 'Baru tiba dari dermaga',
+        waitTimer: 0,
+        currentTargetTile: null,
+        actionPose: 'none', // none | wave | photo
+        flashTimer: 0,
+        dustTimer: 0,
+        emoji: null,
+        emojiTimer: 0,
+        bobPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function pickNextGoal(v) {
+      if (v.visitsLeft <= 0) {
+        v.state = 'leaving';
+        v.targetX = 12;
+        v.targetY = GRID_SIZE - 0.4;
+        v.activityText = 'Pulang ke dermaga';
+        v.currentTargetTile = null;
+        return;
+      }
+
+      // Prioritas 1: Lapar / Haus -> cari kios
+      if (v.hunger > 65) {
+        const shops = getTilesByFilter((_, def) => def.cat === 'shop');
+        if (shops.length > 0) {
+          const pick = shops[Math.floor(Math.random() * shops.length)];
+          v.targetX = Math.max(0.4, Math.min(GRID_SIZE - 0.6, pick.x + (Math.random() - 0.5) * 0.5));
+          v.targetY = Math.max(0.4, Math.min(GRID_SIZE - 0.6, pick.y + 0.52));
+          v.currentTargetTile = pick;
+          v.state = 'walking';
+          v.activityText = `Menuju ${CATALOG[pick.cell.typeId].name}`;
+          v.emoji = Math.random() > 0.5 ? '🍔' : '🥤';
+          v.emojiTimer = 2.0;
+          return;
+        }
+      }
+
+      // Prioritas 2: Lelah -> cari bangku taman
+      if (v.energy < 35) {
+        const benches = getTilesByFilter((cell) => cell.typeId === 'bench');
+        if (benches.length > 0) {
+          const pick = benches[Math.floor(Math.random() * benches.length)];
+          v.targetX = pick.x;
+          v.targetY = pick.y + 0.25;
+          v.currentTargetTile = pick;
+          v.state = 'walking';
+          v.activityText = 'Mencari bangku taman';
+          v.emoji = '💤';
+          v.emojiTimer = 2.0;
+          return;
+        }
+      }
+
+      // Prioritas 3: Kunjungi habitat hewan
+      const habitats = getTilesByFilter((_, def) => def.cat === 'habitat');
+      if (habitats.length > 0) {
+        const pick = habitats[Math.floor(Math.random() * habitats.length)];
+        v.targetX = Math.max(0.4, Math.min(GRID_SIZE - 0.6, pick.x + (Math.random() - 0.5) * 0.7));
+        v.targetY = Math.max(0.4, Math.min(GRID_SIZE - 0.6, pick.y + 0.58));
+        v.currentTargetTile = pick;
+        v.state = 'walking';
+        v.activityText = `Menuju ${CATALOG[pick.cell.typeId].name}`;
+        return;
+      }
+
+      // Jika tidak ada bangunan, pulang
+      v.state = 'leaving';
+      v.targetX = 12;
+      v.targetY = GRID_SIZE - 0.4;
+      v.activityText = 'Pulang ke dermaga';
+    }
+
+    function updateVisitors(dt) {
+      const desired = isZooOpen ? getTargetVisitorCount() : 0;
+      if (isZooOpen && visitors.length < desired && Math.random() < dt * 0.85) {
+        spawnVisitor();
+      }
+      if (!isZooOpen) {
+        // Saat jam tutup (18:00 - 07:00), arahkan pengunjung pulang ke dermaga
+        visitors.forEach(v => {
+          if (v.state !== 'leaving') {
+            v.state = 'leaving';
+            v.targetX = 12;
+            v.targetY = GRID_SIZE - 0.4;
+            v.activityText = 'Zoo tutup, pulang ke dermaga';
+          }
+        });
+      }
+
+      for (let i = visitors.length - 1; i >= 0; i--) {
+        const v = visitors[i];
+        if (v.emojiTimer > 0) {
+          v.emojiTimer -= dt;
+          if (v.emojiTimer <= 0) v.emoji = null;
+        }
+        if (v.flashTimer > 0) {
+          v.flashTimer -= dt;
+        }
+
+        // Kebutuhan berubah perlahan seiring waktu
+        v.hunger = Math.min(100, v.hunger + dt * 1.4);
+        if (v.state === 'walking') {
+          v.energy = Math.max(0, v.energy - dt * 1.2);
+        }
+
+        if (v.state === 'walking' || v.state === 'leaving') {
+          v.actionPose = 'none';
+          const dx = v.targetX - v.gx;
+          const dy = v.targetY - v.gy;
+          const dist = Math.hypot(dx, dy);
+
+          // Arah hadap berdasarkan vektor isometrik di layar
+          const screenDx = dx - dy;
+          const screenDy = dx + dy;
+          if (Math.abs(screenDx) > Math.abs(screenDy)) {
+            v.facing = screenDx > 0 ? 'right' : 'left';
+          } else {
+            v.facing = screenDy > 0 ? 'down' : 'up';
+          }
+
+          // Efek debu tipis saat berjalan
+          v.dustTimer -= dt;
+          if (v.dustTimer <= 0) {
+            v.dustTimer = 0.28 + Math.random() * 0.15;
+            particles.push({
+              gx: v.gx + (Math.random() - 0.5) * 0.12,
+              gy: v.gy + (Math.random() - 0.5) * 0.12,
+              vx: (Math.random() - 0.5) * 0.18,
+              vy: (Math.random() - 0.5) * 0.18,
+              color: 'rgba(255,255,255,0.55)',
+              size: 2.2,
+              life: 0.45,
+              maxLife: 0.45
+            });
+          }
+
+          if (dist < 0.14) {
+            if (v.state === 'leaving') {
+              if (inspectedVisitor && inspectedVisitor.id === v.id) {
+                closeVisitorPanel();
+              }
+              visitors.splice(i, 1);
+              continue;
+            }
+
+            // Tiba di tujuan
+            v.facing = 'up';
+            v.visitsLeft--;
+            const target = v.currentTargetTile;
+            if (target && state.grid[target.y] && state.grid[target.y][target.x]) {
+              const cell = state.grid[target.y][target.x];
+              const def = CATALOG[cell.typeId];
+              if (def.cat === 'shop') {
+                v.state = 'eating';
+                v.waitTimer = 2.8 + Math.random() * 1.5;
+                v.hunger = Math.max(0, v.hunger - 55);
+                v.energy = Math.min(100, v.energy + 12);
+                const spend = 15 + cell.level * 6;
+                v.spent += spend;
+                state.coins += spend;
+                state.stats.coinsCollected += spend;
+                updateMission('m2', spend);
+                addFloatingText(target.x, target.y, `+${spend} 💰`, '#fbbf24');
+                Sound.coin();
+                v.activityText = `Jajan di ${def.name}`;
+                v.emoji = def.id === 'icecream' ? '🍦' : def.id === 'restaurant' ? '🍔' : '🎁';
+                v.emojiTimer = 2.8;
+              } else if (def.id === 'bench') {
+                v.state = 'resting';
+                v.waitTimer = 3.2;
+                v.energy = Math.min(100, v.energy + 55);
+                v.activityText = 'Beristirahat di bangku';
+                v.emoji = '😌';
+                v.emojiTimer = 3.0;
+              } else {
+                // Habitat hewan
+                v.state = 'viewing';
+                v.waitTimer = 3.2 + Math.random() * 2.2;
+                const willPhoto = v.hasCamera || Math.random() > 0.55;
+                v.actionPose = willPhoto ? 'photo' : 'wave';
+                if (willPhoto) {
+                  v.flashTimer = 0.25;
+                  v.emoji = '📸';
+                  v.activityText = `Memotret di ${def.name}`;
+                } else {
+                  v.emoji = cell.level >= 3 ? '⭐' : HAPPY_EMOJIS[Math.floor(Math.random() * HAPPY_EMOJIS.length)];
+                  v.activityText = `Melihat ${def.name}`;
+                }
+                v.emojiTimer = 2.6;
+                v.curiosity = Math.min(100, v.curiosity + 15);
+                const ticket = 8 + cell.level * 4;
+                v.spent += ticket;
+                state.coins += ticket;
+                state.stats.coinsCollected += ticket;
+                updateMission('m2', ticket);
+                addFloatingText(v.gx, v.gy, `+${ticket} 💰`, '#fde047');
+                Sound.coin();
+              }
+            } else {
+              v.state = 'viewing';
+              v.waitTimer = 1.5;
+              v.activityText = 'Melihat-lihat pulau';
+            }
+            v.bobPhase = 0;
+          } else {
+            v.gx += (dx / dist) * v.speed * dt;
+            v.gy += (dy / dist) * v.speed * dt;
+            v.bobPhase += dt * (v.type === 'anak' ? 14 : 10);
+          }
+        } else {
+          // Sedang melihat / makan / istirahat
+          v.waitTimer -= dt;
+          if (v.state === 'viewing' && v.actionPose === 'photo' && Math.random() < dt * 0.65) {
+            v.flashTimer = 0.22;
+          }
+          if (v.state === 'viewing' && v.actionPose === 'wave') {
+            v.bobPhase += dt * 6;
+          }
+          if (v.waitTimer <= 0) {
+            pickNextGoal(v);
+          }
+        }
+      }
+
+      // Perbarui panel profil jika sedang dibuka
+      if (inspectedVisitor) {
+        updateVisitorPanelUI(inspectedVisitor);
+      }
+    }
+
+    // =========================================================================
+    // 7. EFEK TEKS MELAYANG & PARTIKEL
+    // =========================================================================
+    function addFloatingText(gx, gy, text, color = '#fbbf24') {
+      floatingTexts.push({
+        gx, gy, text, color,
+        life: 1.4,
+        maxLife: 1.4
+      });
+    }
+
+    function addBurst(gx, gy, color = '#fde047') {
+      for (let i = 0; i < 8; i++) {
+        const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
+        particles.push({
+          gx, gy,
+          vx: Math.cos(angle) * (1.2 + Math.random()),
+          vy: Math.sin(angle) * (1.2 + Math.random()),
+          color,
+          life: 0.65,
+          maxLife: 0.65
+        });
+      }
+    }
+
+    function toast(msg) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-anim glass-panel text-sky-950 font-bold text-xs sm:text-sm px-4 py-2 rounded-full whitespace-nowrap shadow-lg';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2650);
+    }
+
+    // =========================================================================
+    // 8. UPDATE LOOP
+    // =========================================================================
+    function updateGame(dt) {
+      waveTime += dt;
+      const clock = updateGameClock(dt);
+      isZooOpen = clock.open;
+      const clockEl = document.getElementById('hud-clock');
+      const statusEl = document.getElementById('hud-open-status');
+      const iconEl = document.getElementById('hud-clock-icon');
+      if (clockEl && statusEl) {
+        clockEl.textContent = clock.text;
+        statusEl.textContent = clock.open ? 'BUKA (07-18)' : 'TUTUP';
+        statusEl.className = clock.open ? 'text-[9px] font-bold text-emerald-600' : 'text-[9px] font-bold text-rose-600';
+        if (iconEl) iconEl.textContent = clock.open ? '☀️' : '🌙';
+      }
+
+      camera.zoom += (camera.targetZoom - camera.zoom) * Math.min(1, dt * 10);
+
+      // Update produksi koin bangunan
+      let readyCount = 0;
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (!cell) continue;
+          const def = CATALOG[cell.typeId];
+          if (def.income > 0) {
+            cell.timer += dt;
+            const interval = Math.max(4, def.interval - (cell.level - 1) * 0.8);
+            const maxCap = Math.round(def.income * (1 + (cell.level - 1) * 0.45) * 3);
+            if (cell.timer >= interval) {
+              cell.timer = 0;
+              if (cell.readyCoins < maxCap) {
+                const gain = Math.round(def.income * (1 + (cell.level - 1) * 0.45));
+                cell.readyCoins = Math.min(maxCap, cell.readyCoins + gain);
+              }
+            }
+            if (cell.readyCoins > 0) readyCount++;
+          }
+        }
+      }
+
+      const badge = document.getElementById('badge-ready-coins');
+      if (readyCount > 0) {
+        badge.textContent = readyCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      updateVisitors(dt);
+      updateStaff(dt);
+      updateOwner(dt);
+      avatarPreviewAngle += dt * 1.4;
+      if (!document.getElementById('avatar-modal').classList.contains('hidden')) {
+        renderAvatarPreview();
+      }
+
+      // Floating texts
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].life -= dt;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.gx += p.vx * dt;
+        p.gy += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    // =========================================================================
+    // 9. RENDERING DUNIA PULAU TROPIS 2.5D
+    // =========================================================================
+    function drawDiamond(cx, cy, w, h, fill, stroke = null, lineWidth = 1) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - h / 2);
+      ctx.lineTo(cx + w / 2, cy);
+      ctx.lineTo(cx, cy + h / 2);
+      ctx.lineTo(cx - w / 2, cy);
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    function drawOcean() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#0284c7');
+      grad.addColorStop(0.5, '#0ea5e9');
+      grad.addColorStop(1, '#06b6d4');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Gelombang kecil animasi
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 2;
+      const stepX = 90;
+      const stepY = 55;
+      for (let y = 0; y < h + stepY; y += stepY) {
+        for (let x = -stepX; x < w + stepX; x += stepX) {
+          const offset = Math.sin(waveTime * 1.5 + x * 0.02 + y * 0.03) * 14;
+          const wy = y + Math.cos(waveTime * 1.1 + x * 0.015) * 4;
+          ctx.beginPath();
+          ctx.moveTo(x + offset, wy);
+          ctx.quadraticCurveTo(x + offset + 18, wy - 6, x + offset + 36, wy);
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawIslandBase() {
+      const z = camera.zoom;
+      const top = gridToScreen(0, 0);
+      const right = gridToScreen(GRID_SIZE, 0);
+      const bottom = gridToScreen(GRID_SIZE, GRID_SIZE);
+      const left = gridToScreen(0, GRID_SIZE);
+
+      const padX = 28 * z;
+      const padY = 18 * z;
+      const thickness = 26 * z;
+
+      // Bayangan pulau di air
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y - padY + thickness + 10 * z);
+      ctx.lineTo(right.x + padX + 6 * z, right.y + thickness + 10 * z);
+      ctx.lineTo(bottom.x, bottom.y + padY + thickness + 12 * z);
+      ctx.lineTo(left.x - padX - 6 * z, left.y + thickness + 10 * z);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sisi tebing batu & pasir pulau (kiri bawah)
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.moveTo(left.x - padX, left.y);
+      ctx.lineTo(bottom.x, bottom.y + padY);
+      ctx.lineTo(bottom.x, bottom.y + padY + thickness);
+      ctx.lineTo(left.x - padX, left.y + thickness);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sisi tebing batu & pasir pulau (kanan bawah)
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.moveTo(right.x + padX, right.y);
+      ctx.lineTo(bottom.x, bottom.y + padY);
+      ctx.lineTo(bottom.x, bottom.y + padY + thickness);
+      ctx.lineTo(right.x + padX, right.y + thickness);
+      ctx.closePath();
+      ctx.fill();
+
+      // Permukaan pantai berpasir
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y - padY);
+      ctx.lineTo(right.x + padX, right.y);
+      ctx.lineTo(bottom.x, bottom.y + padY);
+      ctx.lineTo(left.x - padX, left.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2 * z;
+      ctx.stroke();
+
+      // Dermaga kayu di dekat petak (x=12, y=23)
+      const dockPos = gridToScreen(12, GRID_SIZE - 0.1);
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.moveTo(dockPos.x - 22 * z, dockPos.y + 4 * z);
+      ctx.lineTo(dockPos.x + 22 * z, dockPos.y + 4 * z);
+      ctx.lineTo(dockPos.x + 12 * z, dockPos.y + 38 * z);
+      ctx.lineTo(dockPos.x - 32 * z, dockPos.y + 38 * z);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 1.5 * z;
+      ctx.stroke();
+    }
+
+    function drawIsoBox(cx, cy, w, d, h, topCol, leftCol, rightCol, strokeCol = null, lineW = 1) {
+      // Sisi kiri (lebih terang)
+      ctx.fillStyle = leftCol;
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, cy);
+      ctx.lineTo(cx, cy + d / 2);
+      ctx.lineTo(cx, cy + d / 2 - h);
+      ctx.lineTo(cx - w / 2, cy - h);
+      ctx.closePath();
+      ctx.fill();
+      if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = lineW; ctx.stroke(); }
+
+      // Sisi kanan (lebih gelap/bayangan)
+      ctx.fillStyle = rightCol;
+      ctx.beginPath();
+      ctx.moveTo(cx + w / 2, cy);
+      ctx.lineTo(cx, cy + d / 2);
+      ctx.lineTo(cx, cy + d / 2 - h);
+      ctx.lineTo(cx + w / 2, cy - h);
+      ctx.closePath();
+      ctx.fill();
+      if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = lineW; ctx.stroke(); }
+
+      // Atap / permukaan atas
+      ctx.fillStyle = topCol;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - d / 2 - h);
+      ctx.lineTo(cx + w / 2, cy - h);
+      ctx.lineTo(cx, cy + d / 2 - h);
+      ctx.lineTo(cx - w / 2, cy - h);
+      ctx.closePath();
+      ctx.fill();
+      if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = lineW; ctx.stroke(); }
+    }
+
+    function drawIsoFence(cx, cy, w, h, z, color) {
+      const top = { x: cx, y: cy - h / 2 };
+      const right = { x: cx + w / 2, y: cy };
+      const bottom = { x: cx, y: cy + h / 2 };
+      const left = { x: cx - w / 2, y: cy };
+      const fh = 9 * z;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2 * z;
+      ctx.lineCap = 'round';
+
+      // Palang horizontal atas & tengah
+      const drawRail = (p1, p2) => {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y - fh);
+        ctx.lineTo(p2.x, p2.y - fh);
+        ctx.moveTo(p1.x, p1.y - fh * 0.5);
+        ctx.lineTo(p2.x, p2.y - fh * 0.5);
+        ctx.stroke();
+      };
+      drawRail(top, right);
+      drawRail(top, left);
+      drawRail(left, bottom);
+      drawRail(bottom, right);
+
+      // Tiang pagar di setiap sudut dan tengah sisi
+      const posts = [top, right, bottom, left];
+      posts.forEach(p => {
+        ctx.fillStyle = color;
+        ctx.fillRect(p.x - 1.6 * z, p.y - fh - 1.5 * z, 3.2 * z, fh + 2 * z);
+      });
+    }
+
+    function drawBuilding(cell, x, y, pos) {
+      const def = CATALOG[cell.typeId];
+      if (!def) return;
+      const z = camera.zoom;
+      const w = TILE_W * z;
+      const h = TILE_H * z;
+
+      if (def.cat === 'habitat') {
+        // 1. Pondasi & alas tanah habitat yang luas dan menonjol
+        const baseW = w * 1.06;
+        const baseH = h * 1.06;
+        drawDiamond(pos.x, pos.y + 3 * z, baseW, baseH, 'rgba(15, 23, 42, 0.16)', null);
+        drawDiamond(pos.x, pos.y, baseW, baseH, def.ground || '#86efac', def.fence || '#78350f', 2 * z);
+
+        // 2. Detail lingkungan di dalam kandang (kolam air / pasir / aksen)
+        const isWater = ['#38bdf8', '#7dd3fc', '#0ea5e9', '#0284c7', '#0369a1'].includes(def.ground);
+        if (isWater) {
+          // Efek riak air berkilau
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.lineWidth = 1.6 * z;
+          ctx.beginPath();
+          ctx.ellipse(pos.x, pos.y, 18 * z, 9 * z, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Aksen area pasir/rumput/batu di sudut dalam kandang
+          drawDiamond(pos.x - 16 * z, pos.y - 4 * z, 28 * z, 14 * z, def.accent || '#fef08a', null);
+          ctx.fillStyle = '#64748b';
+          ctx.beginPath();
+          ctx.ellipse(pos.x + 22 * z, pos.y - 6 * z, 8 * z, 5 * z, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Semak kecil
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(pos.x - 26 * z, pos.y - 1 * z, 5.5 * z, 0, Math.PI * 2);
+          ctx.arc(pos.x - 20 * z, pos.y - 4 * z, 4.5 * z, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. Pagar kayu 3D isometrik yang mengelilingi kandang
+        drawIsoFence(pos.x, pos.y, baseW * 0.94, baseH * 0.94, z * 1.15, def.fence || '#92400e');
+
+        // 4. Induk hewan: 1 ekor jika baru dibeli, 2 ekor jika sudah digabungkan
+        const adultCount = cell.adults || 1;
+        const bob = Math.sin(waveTime * 2.6 + cell.animOffset) * 2.4 * z;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (adultCount >= 2) {
+          ctx.font = `${Math.round(32 * z)}px serif`;
+          ctx.fillText(def.icon, pos.x - 13 * z, pos.y - 12 * z + bob);
+          ctx.font = `${Math.round(29 * z)}px serif`;
+          ctx.fillText(def.icon, pos.x + 14 * z, pos.y - 10 * z - bob * 0.6);
+        } else {
+          ctx.font = `${Math.round(36 * z)}px serif`;
+          ctx.fillText(def.icon, pos.x, pos.y - 12 * z + bob);
+        }
+
+        if (def.extraIcon) {
+          ctx.font = `${Math.round(18 * z)}px serif`;
+          ctx.fillText(def.extraIcon, pos.x + 24 * z, pos.y - 1 * z - bob * 0.5);
+        }
+
+        // 5. Gambar bayi-bayi hewan kecil di dalam kandang
+        const babyCount = cell.babies || 0;
+        if (babyCount > 0) {
+          ctx.font = `${Math.round(17 * z)}px serif`;
+          for (let b = 0; b < babyCount; b++) {
+            const bx = pos.x + (b - (babyCount - 1) / 2) * 16 * z;
+            const by = pos.y + 5 * z + Math.sin(waveTime * 4 + b * 1.7 + cell.animOffset) * 2 * z;
+            ctx.fillText(def.icon, bx, by);
+          }
+        }
+
+        // 6. Papan nama kayu di depan pagar kandang
+        ctx.fillStyle = '#fef3c7';
+        ctx.strokeStyle = def.fence || '#92400e';
+        ctx.lineWidth = 1.6 * z;
+        ctx.beginPath();
+        ctx.roundRect(pos.x - 16 * z, pos.y + 16 * z, 32 * z, 10 * z, 3 * z);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        ctx.font = `bold ${Math.round(6.5 * z)}px Fredoka, sans-serif`;
+        ctx.fillText(`${adultCount}/2${babyCount ? ' +' + babyCount : ''}`, pos.x, pos.y + 21 * z);
+      } else if (def.id === 'ticketbooth') {
+        // Lantai gerbang tiket
+        drawDiamond(pos.x, pos.y + 1 * z, w * 0.94, h * 0.94, '#e2e8f0', '#94a3b8', 1.2 * z);
+
+        // Bilik loket 3D
+        drawIsoBox(pos.x - 4 * z, pos.y + 1 * z, 34 * z, 18 * z, 24 * z, '#f8fafc', '#dcfce7', '#bbf7d0', 'rgba(6,95,70,0.35)', 1.2 * z);
+
+        // Jendela kaca loket dengan staf penjaga di dalam
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#065f46';
+        ctx.lineWidth = 1.4 * z;
+        ctx.beginPath();
+        ctx.roundRect(pos.x - 14 * z, pos.y - 16 * z, 14 * z, 10 * z, 2 * z);
+        ctx.fill();
+        ctx.stroke();
+
+        // Staf penjaga kecil di balik kaca
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(pos.x - 7 * z, pos.y - 11.5 * z, 2.8 * z, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#059669'; // Topi seragam penjaga
+        ctx.beginPath();
+        ctx.arc(pos.x - 7 * z, pos.y - 13 * z, 3 * z, Math.PI, 0);
+        ctx.fill();
+
+        // Atap kanopi hijau-kuning
+        drawIsoBox(pos.x - 4 * z, pos.y - 22 * z, 40 * z, 22 * z, 6 * z, '#059669', '#10b981', '#047857', 'rgba(0,0,0,0.2)', 1 * z);
+
+        // Palang pintu gerbang kayu merah-putih di samping kanan loket
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2.6 * z;
+        ctx.beginPath();
+        ctx.moveTo(pos.x + 11 * z, pos.y - 4 * z);
+        ctx.lineTo(pos.x + 26 * z, pos.y + 3 * z);
+        ctx.stroke();
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(pos.x + 9 * z, pos.y - 6 * z, 4 * z, 10 * z);
+
+        // Papan kecil "TIKET"
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 1.2 * z;
+        ctx.beginPath();
+        ctx.roundRect(pos.x - 18 * z, pos.y - 34 * z, 28 * z, 10 * z, 3 * z);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        ctx.font = `bold ${Math.round(6.5 * z)}px Fredoka, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('TIKET', pos.x - 4 * z, pos.y - 29 * z);
+      } else if (def.cat === 'shop') {
+        // Lantai teras toko
+        drawDiamond(pos.x, pos.y + 1 * z, w * 0.92, h * 0.92, '#e2e8f0', '#94a3b8', 1.2 * z);
+
+        // Badan bangunan 3D (isometric box)
+        const wallTop = '#f8fafc';
+        const wallLeft = '#fef9c3';
+        const wallRight = '#fde68a';
+        drawIsoBox(pos.x, pos.y + 2 * z, 46 * z, 23 * z, 22 * z, wallTop, wallLeft, wallRight, 'rgba(120,53,15,0.28)', 1 * z);
+
+        // Pintu kayu di sisi kiri depan
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.moveTo(pos.x - 14 * z, pos.y + 6 * z);
+        ctx.lineTo(pos.x - 6 * z, pos.y + 10 * z);
+        ctx.lineTo(pos.x - 6 * z, pos.y - 2 * z);
+        ctx.lineTo(pos.x - 14 * z, pos.y - 6 * z);
+        ctx.closePath();
+        ctx.fill();
+
+        // Jendela kaca biru di sisi kanan depan
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2 * z;
+        ctx.beginPath();
+        ctx.moveTo(pos.x + 6 * z, pos.y + 2 * z);
+        ctx.lineTo(pos.x + 17 * z, pos.y - 3.5 * z);
+        ctx.lineTo(pos.x + 17 * z, pos.y - 11.5 * z);
+        ctx.lineTo(pos.x + 6 * z, pos.y - 6 * z);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Atap kanopi 3D berwarna
+        const roofMain = def.roof || '#ea580c';
+        drawIsoBox(pos.x, pos.y - 19 * z, 54 * z, 27 * z, 7 * z, roofMain, '#fb923c', '#9a3412', 'rgba(0,0,0,0.2)', 1 * z);
+
+        // Papan ikon toko di atas atap
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = roofMain;
+        ctx.lineWidth = 2 * z;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y - 33 * z, 11 * z, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `${Math.round(14 * z)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.icon, pos.x, pos.y - 32.5 * z);
+      } else if (def.id === 'path') {
+        // Jalan setapak paving batu
+        drawDiamond(pos.x, pos.y, w * 0.92, h * 0.92, '#e2e8f0', '#cbd5e1', 1 * z);
+        drawDiamond(pos.x - 10 * z, pos.y - 2 * z, 14 * z, 7 * z, '#f1f5f9', '#cbd5e1', 0.8 * z);
+        drawDiamond(pos.x + 10 * z, pos.y + 2 * z, 14 * z, 7 * z, '#f1f5f9', '#cbd5e1', 0.8 * z);
+        drawDiamond(pos.x, pos.y + 4 * z, 12 * z, 6 * z, '#e2e8f0', '#cbd5e1', 0.8 * z);
+      } else if (def.id === 'bench') {
+        // Bangku taman 3D kayu
+        drawDiamond(pos.x, pos.y, w * 0.8, h * 0.8, '#bbf7d0', null);
+        drawIsoBox(pos.x, pos.y + 2 * z, 28 * z, 12 * z, 6 * z, '#d97706', '#b45309', '#78350f', null);
+        drawIsoBox(pos.x - 4 * z, pos.y - 5 * z, 26 * z, 5 * z, 7 * z, '#f59e0b', '#b45309', '#78350f', null);
+      } else if (def.id === 'bosshouse') {
+        // Rumah Bos Zoo (Vila Mewah 3D)
+        drawDiamond(pos.x, pos.y + 3 * z, w * 1.06, h * 1.06, 'rgba(15, 23, 42, 0.2)', null);
+        drawDiamond(pos.x, pos.y, w * 1.04, h * 1.04, '#fef08a', '#ca8a04', 2 * z);
+        drawIsoBox(pos.x, pos.y + 2 * z, 56 * z, 28 * z, 32 * z, '#f8fafc', '#ede9fe', '#ddd6fe', 'rgba(91,33,182,0.4)', 1.4 * z);
+        drawIsoBox(pos.x, pos.y - 28 * z, 62 * z, 31 * z, 10 * z, '#7c3aed', '#8b5cf6', '#5b21b6', 'rgba(0,0,0,0.2)', 1 * z);
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 1.5 * z;
+        ctx.beginPath();
+        ctx.roundRect(pos.x - 22 * z, pos.y - 44 * z, 44 * z, 12 * z, 4 * z);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        ctx.font = `bold ${Math.round(7 * z)}px Fredoka, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('BOSS ZOO', pos.x, pos.y - 38 * z);
+
+        // Animasi tidur Zzz saat Bos Zoo sedang tidur di dalam rumah
+        if (ownerSleeping) {
+          const zOff = (waveTime * 18) % 24;
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.font = `bold ${Math.round(13 * z)}px Fredoka, sans-serif`;
+          ctx.fillText('💤 Zzz', pos.x + 12 * z, pos.y - (50 + zOff * 0.6) * z);
+        }
+      } else {
+        // Dekorasi tanaman (Pohon Palem / Taman Bunga) dengan alas rumput
+        drawDiamond(pos.x, pos.y, w * 0.85, h * 0.85, def.ground || '#86efac', 'rgba(0,0,0,0.08)', 1 * z);
+        ctx.font = `${Math.round(28 * z)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.icon, pos.x, pos.y - 12 * z);
+      }
+
+      // Badge level jika > 1
+      if (cell.level > 1) {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.roundRect(pos.x + 12 * z, pos.y - 26 * z, 20 * z, 13 * z, 6 * z);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.round(8.5 * z)}px Fredoka, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`L${cell.level}`, pos.x + 22 * z, pos.y - 19.5 * z);
+      }
+
+      // Indikator koin siap panen
+      if (cell.readyCoins > 0) {
+        const floatY = pos.y - 44 * z + Math.sin(waveTime * 4 + cell.animOffset) * 3 * z;
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 1.8 * z;
+        ctx.beginPath();
+        ctx.arc(pos.x, floatY, 11 * z, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `${Math.round(12 * z)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('💰', pos.x, floatY + 0.5 * z);
+      }
+    }
+    function drawPersonFigure(sx, sy, z, opts) {
+      const {
+        scale = 1,
+        shirtColor,
+        pantsColor = '#334155',
+        skinTone = '#fed7aa',
+        hairColor = '#1e293b',
+        hairStyle = 0,
+        hatColor = null,
+        hasBackpack = false,
+        hasCamera = false,
+        facing = 'down',
+        walkPhase = 0,
+        isMoving = false,
+        actionPose = 'none',
+        flashTimer = 0
+      } = opts;
+
+      const s = z * scale;
+      const swing = isMoving ? Math.sin(walkPhase) * 3.8 * s : 0;
+      const bob = isMoving ? Math.abs(Math.sin(walkPhase)) * 1.8 * s : 0;
+
+      // Bayangan elips lembut di tanah
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 2 * s, 6.2 * s, 2.8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ransel di belakang (jika menghadap ke samping/atas)
+      if (hasBackpack && facing !== 'down') {
+        ctx.fillStyle = '#0f766e';
+        ctx.beginPath();
+        ctx.roundRect(sx - (facing === 'left' ? -2.5 : 6.2) * s, sy - 13 * s - bob, 4.5 * s, 7.5 * s, 1.5 * s);
+        ctx.fill();
+      }
+
+      // Kaki melangkah bergantian
+      ctx.strokeStyle = pantsColor;
+      ctx.lineWidth = 2.6 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sx - 1.9 * s, sy - 5.5 * s - bob);
+      ctx.lineTo(sx - 1.9 * s + swing * 0.65, sy + 0.5 * s);
+      ctx.moveTo(sx + 1.9 * s, sy - 5.5 * s - bob);
+      ctx.lineTo(sx + 1.9 * s - swing * 0.65, sy + 0.5 * s);
+      ctx.stroke();
+
+      // Badan / Baju
+      ctx.fillStyle = shirtColor;
+      ctx.beginPath();
+      ctx.roundRect(sx - 4.2 * s, sy - 13.5 * s - bob, 8.4 * s, 8.8 * s, 2.6 * s);
+      ctx.fill();
+
+      // Lengan mengayun atau berpose
+      ctx.strokeStyle = skinTone;
+      ctx.lineWidth = 2.1 * s;
+      ctx.beginPath();
+      if (actionPose === 'wave') {
+        const waveY = Math.sin(walkPhase * 1.4) * 2.5 * s;
+        ctx.moveTo(sx - 4 * s, sy - 11.5 * s - bob);
+        ctx.lineTo(sx - 6 * s, sy - 7.5 * s - bob);
+        ctx.moveTo(sx + 4 * s, sy - 11.5 * s - bob);
+        ctx.lineTo(sx + 7.2 * s, sy - 18 * s + waveY);
+      } else if (actionPose === 'photo') {
+        ctx.moveTo(sx - 4 * s, sy - 11.5 * s - bob);
+        ctx.lineTo(sx - 2.2 * s, sy - 14.5 * s - bob);
+        ctx.moveTo(sx + 4 * s, sy - 11.5 * s - bob);
+        ctx.lineTo(sx + 2.2 * s, sy - 14.5 * s - bob);
+      } else {
+        ctx.moveTo(sx - 4.2 * s, sy - 12 * s - bob);
+        ctx.lineTo(sx - 5.2 * s - swing * 0.45, sy - 6.8 * s - bob);
+        ctx.moveTo(sx + 4.2 * s, sy - 12 * s - bob);
+        ctx.lineTo(sx + 5.2 * s + swing * 0.45, sy - 6.8 * s - bob);
+      }
+      ctx.stroke();
+
+      // Kepala
+      ctx.fillStyle = skinTone;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 17.5 * s - bob, 4.3 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rambut beragam
+      ctx.fillStyle = hairColor;
+      ctx.beginPath();
+      if (hairStyle === 1) {
+        // Rambut lebih panjang
+        ctx.arc(sx, sy - 18.2 * s - bob, 4.5 * s, Math.PI * 0.85, Math.PI * 2.15);
+        ctx.fillRect(sx - 4.4 * s, sy - 18 * s - bob, 2.1 * s, 5 * s);
+        ctx.fillRect(sx + 2.3 * s, sy - 18 * s - bob, 2.1 * s, 5 * s);
+      } else if (hairStyle === 2) {
+        // Rambut kuncir atas
+        ctx.arc(sx, sy - 18.4 * s - bob, 4.4 * s, Math.PI, 0);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(sx, sy - 22.8 * s - bob, 2.1 * s, 0, Math.PI * 2);
+      } else {
+        // Rambut pendek rapi
+        ctx.arc(sx, sy - 18.5 * s - bob, 4.4 * s, Math.PI * 0.92, Math.PI * 2.08);
+      }
+      ctx.fill();
+
+      // Topi pantai jika ada
+      if (hatColor) {
+        ctx.fillStyle = hatColor;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - 20.5 * s - bob, 6.2 * s, 1.8 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(sx, sy - 20.8 * s - bob, 3.6 * s, Math.PI, 0);
+        ctx.fill();
+      }
+
+      // Mata sederhana (jika menghadap depan/samping)
+      if (facing !== 'up') {
+        ctx.fillStyle = '#0f172a';
+        const eyeOffset = facing === 'left' ? -1.4 * s : facing === 'right' ? 1.4 * s : 0;
+        ctx.beginPath();
+        ctx.arc(sx - 1.3 * s + eyeOffset, sy - 17.2 * s - bob, 0.7 * s, 0, Math.PI * 2);
+        ctx.arc(sx + 1.3 * s + eyeOffset, sy - 17.2 * s - bob, 0.7 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Kamera saat pose memotret + efek kilat flash
+      if (hasCamera && actionPose === 'photo') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx - 2.6 * s, sy - 15.6 * s - bob, 5.2 * s, 3.2 * s);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(sx, sy - 14 * s - bob, 1.1 * s, 0, Math.PI * 2);
+        ctx.fill();
+        if (flashTimer > 0) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, flashTimer * 4)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy - 14 * s - bob, 10 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawVisitors() {
+      const z = camera.zoom;
+      // Urutkan pengunjung berdasarkan kedalaman y di layar agar tidak tumpang tindih aneh
+      const sorted = [...visitors].sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+      sorted.forEach(v => {
+        const pos = gridToScreen(v.gx, v.gy);
+        const isMoving = v.state === 'walking' || v.state === 'leaving';
+
+        // Highlight lingkaran jika pengunjung sedang dipilih
+        if (inspectedVisitor && inspectedVisitor.id === v.id) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5 * z;
+          ctx.beginPath();
+          ctx.ellipse(pos.x, pos.y + 2 * z, 11 * z, 5.5 * z, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Pasangan berjalan di samping
+        if (v.hasPartner) {
+          drawPersonFigure(pos.x + 11 * z, pos.y - 3 * z, z, {
+            scale: 0.96,
+            shirtColor: v.partnerShirt,
+            pantsColor: '#475569',
+            skinTone: v.skinTone,
+            hairColor: '#3f2a14',
+            hairStyle: 1,
+            facing: v.facing,
+            walkPhase: v.bobPhase + 0.6,
+            isMoving
+          });
+        }
+
+        // Pengunjung utama
+        drawPersonFigure(pos.x, pos.y, z, {
+          scale: v.type === 'anak' ? 0.72 : 1,
+          shirtColor: v.shirtColor,
+          pantsColor: v.pantsColor,
+          skinTone: v.skinTone,
+          hairColor: v.hairColor,
+          hairStyle: v.hairStyle,
+          hatColor: v.hatColor,
+          hasBackpack: v.hasBackpack,
+          hasCamera: v.hasCamera,
+          facing: v.facing,
+          walkPhase: v.bobPhase,
+          isMoving,
+          actionPose: v.actionPose,
+          flashTimer: v.flashTimer
+        });
+
+        // Anak kecil mengikuti di samping keluarga
+        if (v.hasChild) {
+          drawPersonFigure(pos.x - 10 * z, pos.y + 3 * z, z, {
+            scale: 0.64,
+            shirtColor: v.childShirt,
+            pantsColor: '#1e3a8a',
+            skinTone: v.skinTone,
+            hairColor: v.hairColor,
+            hairStyle: 0,
+            hatColor: '#38bdf8',
+            facing: v.facing,
+            walkPhase: v.bobPhase * 1.25 + 1.1,
+            isMoving
+          });
+        }
+
+        // Balon emoji kontekstual
+        if (v.emoji) {
+          const ey = pos.y - (v.type === 'anak' ? 24 : 31) * z;
+          ctx.fillStyle = 'rgba(255,255,255,0.92)';
+          ctx.beginPath();
+          ctx.arc(pos.x, ey, 9.5 * z, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = `${Math.round(12 * z)}px serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(v.emoji, pos.x, ey + 0.5 * z);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9B. STAF & PEKERJA KEBUN BINATANG (PERAWAT & KEBERSIHAN)
+    // =========================================================================
+    function initStaff() {
+      staffMembers = [
+        {
+          id: 'st1', role: 'keeper', label: 'Perawat Hewan',
+          gx: 11.5, gy: 15.5, targetX: 10, targetY: 14.4,
+          shirtColor: '#15803d', pantsColor: '#3f6212', hatColor: '#a16207',
+          facing: 'down', walkPhase: 0, waitTimer: 0, speed: 0.9, emoji: '🍎'
+        },
+        {
+          id: 'st2', role: 'cleaner', label: 'Kebersihan',
+          gx: 12.5, gy: 18.2, targetX: 12, targetY: 16,
+          shirtColor: '#0284c7', pantsColor: '#1e3a8a', hatColor: '#eab308',
+          facing: 'up', walkPhase: 1.5, waitTimer: 0, speed: 0.95, emoji: '🧹'
+        },
+        {
+          id: 'st3', role: 'guard', label: 'Staf Penjaga',
+          gx: 11.2, gy: 21.8, targetX: 12, targetY: 20.5,
+          shirtColor: '#0f172a', pantsColor: '#334155', hatColor: '#1e3a8a',
+          facing: 'down', walkPhase: 0.8, waitTimer: 0, speed: 0.88, emoji: '🛡️'
+        },
+        {
+          id: 'st4', role: 'guard', label: 'Penjaga Gerbang',
+          gx: 13.0, gy: 21.8, targetX: 12.8, targetY: 18.5,
+          shirtColor: '#0f172a', pantsColor: '#334155', hatColor: '#1e3a8a',
+          facing: 'up', walkPhase: 2.1, waitTimer: 0, speed: 0.85, emoji: '👮'
+        },
+        {
+          id: 'st5', role: 'guide', label: 'Pemandu Wisata',
+          gx: 12.0, gy: 16.5, targetX: 14, targetY: 15.5,
+          shirtColor: '#f59e0b', pantsColor: '#78350f', hatColor: '#fef08a',
+          facing: 'right', walkPhase: 0.4, waitTimer: 0, speed: 0.92, emoji: '🚩'
+        }
+      ];
+    }
+
+    function updateStaff(dt) {
+      staffMembers.forEach(s => {
+        if (s.waitTimer > 0) {
+          s.waitTimer -= dt;
+          if (s.waitTimer <= 0) {
+            const targets = s.role === 'keeper'
+              ? getTilesByFilter((_, def) => def.cat === 'habitat')
+              : getTilesByFilter((_, def) => def.id === 'path' || def.cat === 'shop');
+            if (targets.length > 0) {
+              const pick = targets[Math.floor(Math.random() * targets.length)];
+              s.targetX = pick.x + (Math.random() - 0.5) * 0.4;
+              s.targetY = pick.y + 0.45;
+            } else {
+              s.targetX = 4 + Math.random() * 4;
+              s.targetY = 6 + Math.random() * 4;
+            }
+          }
+          return;
+        }
+
+        const dx = s.targetX - s.gx;
+        const dy = s.targetY - s.gy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.14) {
+          s.waitTimer = 2.6 + Math.random() * 2;
+          s.facing = 'up';
+        } else {
+          const sdx = dx - dy;
+          const sdy = dx + dy;
+          s.facing = Math.abs(sdx) > Math.abs(sdy) ? (sdx > 0 ? 'right' : 'left') : (sdy > 0 ? 'down' : 'up');
+          s.gx += (dx / dist) * s.speed * dt;
+          s.gy += (dy / dist) * s.speed * dt;
+          s.walkPhase += dt * 11;
+        }
+      });
+    }
+
+    function drawStaff() {
+      const z = camera.zoom;
+      const sorted = [...staffMembers].sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+      sorted.forEach(s => {
+        const pos = gridToScreen(s.gx, s.gy);
+        const isMoving = s.waitTimer <= 0;
+        drawPersonFigure(pos.x, pos.y, z, {
+          scale: 1.02,
+          shirtColor: s.shirtColor,
+          pantsColor: s.pantsColor,
+          skinTone: '#fdba74',
+          hairColor: '#1e293b',
+          hairStyle: 0,
+          hatColor: s.hatColor,
+          facing: s.facing,
+          walkPhase: s.walkPhase,
+          isMoving
+        });
+        if (s.emoji) {
+          const ey = pos.y - 29 * z;
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.beginPath();
+          ctx.arc(pos.x, ey, 8.5 * z, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = `${Math.round(11 * z)}px serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(s.emoji, pos.x, ey + 0.5 * z);
+        }
+      });
+    }
+
+    function getFashionItem(cat, id) {
+      const list = FASHION_SHOP[cat] || [];
+      return list.find(item => item.id === id) || list[0];
+    }
+
+    function findBossHouse() {
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (cell && cell.typeId === 'bosshouse') return { x, y };
+        }
+      }
+      return null;
+    }
+
+    function updateOwner(dt) {
+      const house = findBossHouse();
+      const hour = Math.floor(gameMinutes / 60);
+      const isSleepTime = hour >= 22 || hour < 7;
+
+      // Setiap jam 22:00 - 07:00, Bos Zoo pulang ke Rumah Bos Zoo lalu tidur
+      if (isSleepTime && house) {
+        const dx = house.x - ownerEntity.gx;
+        const dy = (house.y + 0.35) - ownerEntity.gy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.25) {
+          ownerSleeping = true;
+          ownerEntity.gx = house.x;
+          ownerEntity.gy = house.y + 0.35;
+          return;
+        }
+        ownerSleeping = false;
+        const sdx = dx - dy;
+        const sdy = dx + dy;
+        ownerEntity.facing = Math.abs(sdx) > Math.abs(sdy) ? (sdx > 0 ? 'right' : 'left') : (sdy > 0 ? 'down' : 'up');
+        ownerEntity.gx += (dx / dist) * ownerEntity.speed * dt;
+        ownerEntity.gy += (dy / dist) * ownerEntity.speed * dt;
+        ownerEntity.walkPhase += dt * 11;
+        return;
+      }
+
+      ownerSleeping = false;
+      if (ownerEntity.waitTimer > 0) {
+        ownerEntity.waitTimer -= dt;
+        if (ownerEntity.waitTimer <= 0) {
+          const targets = getTilesByFilter((_, def) => def.id === 'path' || def.cat === 'habitat' || def.cat === 'shop');
+          if (targets.length > 0) {
+            const pick = targets[Math.floor(Math.random() * targets.length)];
+            ownerEntity.targetX = pick.x + (Math.random() - 0.5) * 0.4;
+            ownerEntity.targetY = pick.y + 0.4;
+          } else {
+            ownerEntity.targetX = 10 + Math.random() * 4;
+            ownerEntity.targetY = 14 + Math.random() * 4;
+          }
+        }
+        return;
+      }
+
+      const dx = ownerEntity.targetX - ownerEntity.gx;
+      const dy = ownerEntity.targetY - ownerEntity.gy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.14) {
+        ownerEntity.waitTimer = 2.5 + Math.random() * 2;
+      } else {
+        const sdx = dx - dy;
+        const sdy = dx + dy;
+        ownerEntity.facing = Math.abs(sdx) > Math.abs(sdy) ? (sdx > 0 ? 'right' : 'left') : (sdy > 0 ? 'down' : 'up');
+        ownerEntity.gx += (dx / dist) * ownerEntity.speed * dt;
+        ownerEntity.gy += (dy / dist) * ownerEntity.speed * dt;
+        ownerEntity.walkPhase += dt * 11;
+      }
+    }
+
+    function drawOwner3D(targetCtx, sx, sy, z, opts = {}) {
+      const scale = opts.scale || 1;
+      const isMoving = !!opts.isMoving;
+      const walkPhase = opts.walkPhase || 0;
+      const s = z * scale;
+      const swing = isMoving ? Math.sin(walkPhase) * 3.8 * s : 0;
+      const bob = isMoving ? Math.abs(Math.sin(walkPhase)) * 1.8 * s : 0;
+
+      const shirt = getFashionItem('shirt', state.owner.shirt);
+      const pants = getFashionItem('pants', state.owner.pants);
+      const shoes = getFashionItem('shoes', state.owner.shoes);
+      const acc = getFashionItem('acc', state.owner.acc);
+      const hair = getFashionItem('hair', state.owner.hair);
+      const hairCol = getFashionItem('hairColor', state.owner.hairColor);
+      const mustache = getFashionItem('mustache', state.owner.mustache);
+      const skin = getFashionItem('skin', state.owner.skin);
+      const skinColor = skin ? skin.color : '#fed7aa';
+
+      // Ransel jika memakai aksesori ransel
+      if (acc.backpack) {
+        targetCtx.fillStyle = acc.backpack;
+        targetCtx.beginPath();
+        targetCtx.roundRect(sx - 6.8 * s, sy - 16 * s - bob, 4.5 * s, 9 * s, 1.8 * s);
+        targetCtx.fill();
+      }
+
+      // Kaki 3D (celana + sepatu) sesuai item yang dibeli
+      const isShort = pants.id === 'pt_cargo' || pants.id === 'pt_short_beach';
+      targetCtx.lineCap = 'round';
+      if (isShort) {
+        // Celana pendek kargo (paha + betis kulit)
+        targetCtx.strokeStyle = pants.color;
+        targetCtx.lineWidth = 4.2 * s;
+        targetCtx.beginPath();
+        targetCtx.moveTo(sx - 2.6 * s, sy - 7 * s - bob);
+        targetCtx.lineTo(sx - 2.6 * s + swing * 0.35, sy - 3.2 * s - bob * 0.5);
+        targetCtx.moveTo(sx + 2.6 * s, sy - 7 * s - bob);
+        targetCtx.lineTo(sx + 2.6 * s - swing * 0.35, sy - 3.2 * s - bob * 0.5);
+        targetCtx.stroke();
+        targetCtx.strokeStyle = skinColor;
+        targetCtx.lineWidth = 2.6 * s;
+        targetCtx.beginPath();
+        targetCtx.moveTo(sx - 2.6 * s + swing * 0.35, sy - 3.2 * s - bob * 0.5);
+        targetCtx.lineTo(sx - 2.6 * s + swing * 0.6, sy + 0.2 * s);
+        targetCtx.moveTo(sx + 2.6 * s - swing * 0.35, sy - 3.2 * s - bob * 0.5);
+        targetCtx.lineTo(sx + 2.6 * s - swing * 0.6, sy + 0.2 * s);
+        targetCtx.stroke();
+      } else {
+        // Celana panjang
+        targetCtx.strokeStyle = pants.color;
+        targetCtx.lineWidth = 3.8 * s;
+        targetCtx.beginPath();
+        targetCtx.moveTo(sx - 2.6 * s, sy - 7 * s - bob);
+        targetCtx.lineTo(sx - 2.6 * s + swing * 0.6, sy + 0.2 * s);
+        targetCtx.moveTo(sx + 2.6 * s, sy - 7 * s - bob);
+        targetCtx.lineTo(sx + 2.6 * s - swing * 0.6, sy + 0.2 * s);
+        targetCtx.stroke();
+      }
+      // Sepatu sesuai pilihan di Toko Fashion
+      targetCtx.fillStyle = shoes ? shoes.color : '#1e293b';
+      targetCtx.beginPath();
+      targetCtx.ellipse(sx - 2.6 * s + swing * 0.6, sy + 0.8 * s, 2.3 * s, 1.2 * s, 0, 0, Math.PI * 2);
+      targetCtx.ellipse(sx + 2.6 * s - swing * 0.6, sy + 0.8 * s, 2.3 * s, 1.2 * s, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Sabuk pinggang agar baju dan celana menyatu rapi
+      targetCtx.fillStyle = pants.id === 'pt_gold' ? '#fde047' : '#451a03';
+      targetCtx.fillRect(sx - 5.2 * s, sy - 7.6 * s - bob, 10.4 * s, 1.4 * s);
+
+      // Badan 3D dengan detail sesuai jenis baju yang dibeli
+      targetCtx.fillStyle = shirt.color;
+      targetCtx.beginPath();
+      targetCtx.roundRect(sx - 5.5 * s, sy - 17 * s - bob, 11 * s, 10.2 * s, 3 * s);
+      targetCtx.fill();
+
+      // Lengan & Tangan 3D (mengikuti warna baju & warna kulit)
+      targetCtx.lineCap = 'round';
+      // Lengan baju kiri & kanan
+      targetCtx.strokeStyle = shirt.color;
+      targetCtx.lineWidth = 3.2 * s;
+      targetCtx.beginPath();
+      targetCtx.moveTo(sx - 5.6 * s, sy - 15 * s - bob);
+      targetCtx.lineTo(sx - 7.4 * s - swing * 0.4, sy - 11.2 * s - bob);
+      targetCtx.moveTo(sx + 5.6 * s, sy - 15 * s - bob);
+      targetCtx.lineTo(sx + 7.4 * s + swing * 0.4, sy - 11.2 * s - bob);
+      targetCtx.stroke();
+      // Lengan bawah (kulit)
+      targetCtx.strokeStyle = skinColor;
+      targetCtx.lineWidth = 2.6 * s;
+      targetCtx.beginPath();
+      targetCtx.moveTo(sx - 7.4 * s - swing * 0.4, sy - 11.2 * s - bob);
+      targetCtx.lineTo(sx - 7.8 * s - swing * 0.55, sy - 7.8 * s - bob);
+      targetCtx.moveTo(sx + 7.4 * s + swing * 0.4, sy - 11.2 * s - bob);
+      targetCtx.lineTo(sx + 7.8 * s + swing * 0.55, sy - 7.8 * s - bob);
+      targetCtx.stroke();
+      // Telapak tangan kiri & kanan
+      targetCtx.fillStyle = skinColor;
+      targetCtx.beginPath();
+      targetCtx.arc(sx - 7.8 * s - swing * 0.55, sy - 7.4 * s - bob, 1.5 * s, 0, Math.PI * 2);
+      targetCtx.arc(sx + 7.8 * s + swing * 0.55, sy - 7.4 * s - bob, 1.5 * s, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Kepala 3D sesuai warna kulit yang dipilih
+      targetCtx.fillStyle = skinColor;
+      targetCtx.beginPath();
+      targetCtx.arc(sx, sy - 21.5 * s - bob, 5.1 * s, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Rambut sesuai gaya & warna yang dipilih
+      targetCtx.fillStyle = hairCol.color || '#1e293b';
+      targetCtx.beginPath();
+      if (hair.style === 'spiky') {
+        targetCtx.moveTo(sx - 5.2 * s, sy - 22.8 * s - bob);
+        targetCtx.lineTo(sx - 3.6 * s, sy - 28.2 * s - bob);
+        targetCtx.lineTo(sx - 1.2 * s, sy - 25.2 * s - bob);
+        targetCtx.lineTo(sx + 0.5 * s, sy - 29 * s - bob);
+        targetCtx.lineTo(sx + 2.4 * s, sy - 25.2 * s - bob);
+        targetCtx.lineTo(sx + 4.4 * s, sy - 27.6 * s - bob);
+        targetCtx.lineTo(sx + 5.2 * s, sy - 22.8 * s - bob);
+        targetCtx.closePath();
+      } else if (hair.style === 'long') {
+        targetCtx.arc(sx, sy - 22.8 * s - bob, 5.4 * s, Math.PI * 0.85, Math.PI * 2.15);
+        targetCtx.fillRect(sx - 5.5 * s, sy - 22.5 * s - bob, 2.2 * s, 7 * s);
+        targetCtx.fillRect(sx + 3.3 * s, sy - 22.5 * s - bob, 2.2 * s, 7 * s);
+      } else if (hair.style === 'bun') {
+        targetCtx.arc(sx, sy - 22.8 * s - bob, 5.2 * s, Math.PI * 0.9, Math.PI * 2.1);
+        targetCtx.fill();
+        targetCtx.beginPath();
+        targetCtx.arc(sx, sy - 27.6 * s - bob, 2.7 * s, 0, Math.PI * 2);
+      } else if (hair.style === 'afro') {
+        targetCtx.arc(sx, sy - 23.6 * s - bob, 7.2 * s, 0, Math.PI * 2);
+      } else if (hair.style === 'mohawk') {
+        targetCtx.fillRect(sx - 1.6 * s, sy - 29 * s - bob, 3.2 * s, 5.5 * s);
+      } else {
+        targetCtx.arc(sx, sy - 22.8 * s - bob, 5.2 * s, Math.PI * 0.9, Math.PI * 2.1);
+      }
+      targetCtx.fill();
+
+      // Mata standar
+      targetCtx.fillStyle = '#0f172a';
+      targetCtx.beginPath();
+      targetCtx.arc(sx - 1.8 * s, sy - 21.2 * s - bob, 0.85 * s, 0, Math.PI * 2);
+      targetCtx.arc(sx + 1.8 * s, sy - 21.2 * s - bob, 0.85 * s, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Kumis / Jenggot sesuai pilihan
+      if (mustache.style !== 'none') {
+        targetCtx.fillStyle = hairCol.color || '#1e293b';
+        if (mustache.style === 'thin') {
+          targetCtx.fillRect(sx - 2.3 * s, sy - 19.3 * s - bob, 4.6 * s, 0.9 * s);
+        } else if (mustache.style === 'thick') {
+          targetCtx.fillRect(sx - 2.8 * s, sy - 19.6 * s - bob, 5.6 * s, 1.6 * s);
+        } else if (mustache.style === 'handlebar') {
+          targetCtx.beginPath();
+          targetCtx.moveTo(sx - 3.6 * s, sy - 18.6 * s - bob);
+          targetCtx.quadraticCurveTo(sx, sy - 20.8 * s - bob, sx + 3.6 * s, sy - 18.6 * s - bob);
+          targetCtx.lineWidth = 1.3 * s;
+          targetCtx.strokeStyle = hairCol.color || '#1e293b';
+          targetCtx.stroke();
+        } else if (mustache.style === 'beard') {
+          targetCtx.beginPath();
+          targetCtx.arc(sx, sy - 19.2 * s - bob, 3.6 * s, 0, Math.PI);
+          targetCtx.fill();
+        }
+      }
+
+      // Aksesori: Kacamata Hitam / Topi / Mahkota
+      if (acc.glasses) {
+        targetCtx.fillStyle = '#0f172a';
+        targetCtx.fillRect(sx - 3.6 * s, sy - 22.3 * s - bob, 3 * s, 1.8 * s);
+        targetCtx.fillRect(sx + 0.6 * s, sy - 22.3 * s - bob, 3 * s, 1.8 * s);
+        targetCtx.fillRect(sx - 0.8 * s, sy - 21.8 * s - bob, 1.6 * s, 0.6 * s);
+      }
+      if (acc.hatColor) {
+        targetCtx.fillStyle = acc.hatColor;
+        targetCtx.beginPath();
+        targetCtx.ellipse(sx, sy - 25.2 * s - bob, 7.2 * s, 2.2 * s, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.beginPath();
+        targetCtx.arc(sx, sy - 25.5 * s - bob, 4.2 * s, Math.PI, 0);
+        targetCtx.fill();
+      }
+      if (acc.crown) {
+        targetCtx.fillStyle = '#facc15';
+        targetCtx.beginPath();
+        targetCtx.moveTo(sx - 4.2 * s, sy - 25.5 * s - bob);
+        targetCtx.lineTo(sx - 4.2 * s, sy - 29.5 * s - bob);
+        targetCtx.lineTo(sx - 1.8 * s, sy - 27.5 * s - bob);
+        targetCtx.lineTo(sx, sy - 30.8 * s - bob);
+        targetCtx.lineTo(sx + 1.8 * s, sy - 27.5 * s - bob);
+        targetCtx.lineTo(sx + 4.2 * s, sy - 29.5 * s - bob);
+        targetCtx.lineTo(sx + 4.2 * s, sy - 25.5 * s - bob);
+        targetCtx.closePath();
+        targetCtx.fill();
+      }
+
+      // Label nama pengelola di atas kepala saat di pulau
+      if (!opts.inModal) {
+        const label = state.owner.name || 'Boss Zoo';
+        targetCtx.font = `bold ${Math.round(8.5 * z)}px Fredoka, sans-serif`;
+        const tw = targetCtx.measureText(label).width;
+        targetCtx.fillStyle = 'rgba(88, 28, 135, 0.85)';
+        targetCtx.beginPath();
+        targetCtx.roundRect(sx - tw / 2 - 5 * z, sy - 42 * z, tw + 10 * z, 12 * z, 6 * z);
+        targetCtx.fill();
+        targetCtx.fillStyle = '#fde047';
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'middle';
+        targetCtx.fillText(label, sx, sy - 36 * z);
+      }
+    }
+
+    function drawOwnerInWorld() {
+      if (ownerSleeping) return; // Bos Zoo sedang tidur di dalam Rumah Bos Zoo
+      const pos = gridToScreen(ownerEntity.gx, ownerEntity.gy);
+      const isMoving = ownerEntity.waitTimer <= 0;
+      drawOwner3D(ctx, pos.x, pos.y, camera.zoom, {
+        scale: 1.08,
+        isMoving,
+        walkPhase: ownerEntity.walkPhase
+      });
+    }
+
+    function renderAvatarPreview() {
+      const pCanvas = document.getElementById('avatar-preview-canvas');
+      if (!pCanvas) return;
+      const pCtx = pCanvas.getContext('2d');
+      pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+
+      // Lantai bayangan preview
+      pCtx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      pCtx.beginPath();
+      pCtx.ellipse(pCanvas.width / 2, 126, 28, 10, 0, 0, Math.PI * 2);
+      pCtx.fill();
+
+      drawOwner3D(pCtx, pCanvas.width / 2, 122, 2.8, {
+        scale: 1.0,
+        isMoving: true,
+        walkPhase: avatarPreviewAngle * 2.2,
+        inModal: true
+      });
+    }
+
+    function renderFashionIconHtml(cat, item) {
+      if (cat === 'shoes') {
+        return `<span class="w-9 h-9 rounded-full flex items-center justify-center mb-1 border-2 border-white shadow-md relative" style="background:${item.color}"><span class="w-5 h-2.5 rounded-sm bg-white/85 absolute bottom-1.5 left-1.5"></span><span class="w-3 h-2 rounded-t-sm absolute bottom-3 left-1.5" style="background:${item.color}; border:1px solid rgba(255,255,255,0.6)"></span></span>`;
+      }
+      if (cat === 'shirt') {
+        return `<span class="w-9 h-9 rounded-full flex items-center justify-center mb-1 border-2 border-white shadow-md" style="background:${item.color}"><span class="text-base drop-shadow">${item.icon}</span></span>`;
+      }
+      if (cat === 'pants') {
+        return `<span class="w-9 h-9 rounded-full flex items-center justify-center mb-1 border-2 border-white shadow-md" style="background:${item.color}"><span class="text-base drop-shadow">${item.icon}</span></span>`;
+      }
+      if (cat === 'hairColor' || cat === 'skin') {
+        return `<span class="w-9 h-9 rounded-full mb-1 border-2 border-white shadow-md" style="background:${item.color}"></span>`;
+      }
+      if (cat === 'acc' && (item.hatColor || item.backpack)) {
+        const bg = item.hatColor || item.backpack;
+        return `<span class="w-9 h-9 rounded-full flex items-center justify-center mb-1 border-2 border-white shadow-md" style="background:${bg}"><span class="text-base drop-shadow">${item.icon}</span></span>`;
+      }
+      return `<span class="w-9 h-9 rounded-full bg-sky-100 flex items-center justify-center mb-1 border-2 border-white shadow-sm text-xl">${item.icon}</span>`;
+    }
+
+    function renderFashionShop() {
+      const grid = document.getElementById('fashion-shop-grid');
+      if (!grid) return;
+      document.getElementById('owner-name-input').value = state.owner.name || 'Boss Zoo';
+      document.getElementById('eq-shirt-name').textContent = getFashionItem('shirt', state.owner.shirt).name;
+      document.getElementById('eq-pants-name').textContent = getFashionItem('pants', state.owner.pants).name;
+      document.getElementById('eq-shoes-name').textContent = getFashionItem('shoes', state.owner.shoes).name;
+      document.getElementById('eq-acc-name').textContent = getFashionItem('acc', state.owner.acc).name;
+      document.getElementById('eq-hair-name').textContent = getFashionItem('hair', state.owner.hair).name;
+      document.getElementById('eq-haircolor-name').textContent = getFashionItem('hairColor', state.owner.hairColor).name;
+      document.getElementById('eq-mustache-name').textContent = getFashionItem('mustache', state.owner.mustache).name;
+      document.getElementById('eq-skin-name').textContent = getFashionItem('skin', state.owner.skin).name;
+      grid.innerHTML = '';
+      FASHION_SHOP[activeFashionTab].forEach(item => {
+        const owned = state.owner.owned.includes(item.id);
+        const equipped = state.owner[activeFashionTab] === item.id;
+        const card = document.createElement('button');
+        card.className = `btn-toy p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition ${
+          equipped ? 'bg-purple-100 border-purple-500 shadow' : 'bg-white border-sky-200 hover:border-purple-300'
+        }`;
+        const iconHtml = renderFashionIconHtml(activeFashionTab, item);
+        card.innerHTML = `
+          ${iconHtml}
+          <span class="text-[11px] font-bold text-sky-950 leading-tight">${item.name}</span>
+          <span class="mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+            equipped ? 'bg-purple-600 text-white' : owned ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+          }">${equipped ? 'Dipakai' : owned ? 'Pakai' : '💰 ' + item.cost}</span>
+        `;
+        card.addEventListener('click', () => {
+          if (owned) {
+            state.owner[activeFashionTab] = item.id;
+            Sound.click();
+          } else {
+            if (state.coins < item.cost) {
+              toast(`Koin tidak cukup! Butuh 💰${item.cost}.`);
+              return;
+            }
+            state.coins -= item.cost;
+            state.owner.owned.push(item.id);
+            state.owner[activeFashionTab] = item.id;
+            Sound.upgrade();
+            toast(`🛍️ Berhasil membeli & memakai ${item.name}!`);
+            updateHUD();
+          }
+          renderFashionShop();
+          renderAvatarPreview();
+          saveGame();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function renderInventory() {
+      const grid = document.getElementById('inventory-grid');
+      const countEl = document.getElementById('inventory-count');
+      if (!grid) return;
+
+      const fashionItems = [];
+      ['shirt', 'pants', 'shoes', 'acc', 'hair', 'hairColor', 'mustache', 'skin'].forEach(cat => {
+        if (activeInvTab !== 'all' && activeInvTab !== cat) return;
+        (FASHION_SHOP[cat] || []).forEach(item => {
+          if (state.owner.owned.includes(item.id)) {
+            fashionItems.push({ ...item, cat });
+          }
+        });
+      });
+
+      const buildingItems = [];
+      Object.entries(state.inventory || {}).forEach(([typeId, count]) => {
+        if (count <= 0) return;
+        const def = CATALOG[typeId];
+        if (!def) return;
+        if (activeInvTab !== 'all' && activeInvTab !== def.cat) return;
+        buildingItems.push({ def, count });
+      });
+
+      if (countEl) {
+        const totalBuildingCount = buildingItems.reduce((sum, b) => sum + b.count, 0);
+        countEl.textContent = `Fashion: ${fashionItems.length} • Bangunan di Tas: ${totalBuildingCount}`;
+      }
+
+      grid.innerHTML = '';
+      if (fashionItems.length === 0 && buildingItems.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center text-xs text-sky-700 font-semibold py-6">Belum ada item di kategori ini. Beli di menu Profil atau simpan bangunan dari pulau!</div>`;
+        return;
+      }
+
+      fashionItems.forEach(item => {
+        const equipped = state.owner[item.cat] === item.id;
+        const catLabels = {
+          shirt: 'Baju', pants: 'Celana', shoes: 'Sepatu', acc: 'Aksesori',
+          hair: 'Rambut', hairColor: 'Warna Rambut', mustache: 'Kumis', skin: 'Warna Kulit'
+        };
+        const catLabel = catLabels[item.cat] || item.cat;
+        const card = document.createElement('button');
+        card.className = `btn-toy p-2.5 rounded-2xl border-2 flex flex-col items-center text-center transition ${
+          equipped ? 'bg-teal-100 border-teal-500 shadow' : 'bg-white border-sky-200 hover:border-teal-300'
+        }`;
+        const iconHtml = renderFashionIconHtml(item.cat, item);
+        card.innerHTML = `
+          ${iconHtml}
+          <span class="text-[11px] font-bold text-sky-950 leading-tight">${item.name}</span>
+          <span class="text-[9px] text-sky-600 font-semibold mt-0.5">${catLabel}</span>
+          <span class="mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+            equipped ? 'bg-teal-600 text-white' : 'bg-emerald-100 text-emerald-700'
+          }">${equipped ? 'Dipakai' : 'Pakai'}</span>
+        `;
+        card.addEventListener('click', () => {
+          state.owner[item.cat] = item.id;
+          Sound.click();
+          toast(`🎒 Memakai ${item.name}!`);
+          renderInventory();
+          renderFashionShop();
+          renderAvatarPreview();
+          saveGame();
+        });
+        grid.appendChild(card);
+      });
+
+      buildingItems.forEach(({ def, count }) => {
+        const catLabel = def.cat === 'habitat' ? 'Habitat' : def.cat === 'shop' ? 'Toko' : 'Dekorasi';
+        const card = document.createElement('button');
+        card.className = 'btn-toy p-2.5 rounded-2xl border-2 border-emerald-200 bg-white hover:border-emerald-400 flex flex-col items-center text-center transition';
+        card.innerHTML = `
+          <span class="text-2xl mb-1">${def.icon}</span>
+          <span class="text-[11px] font-bold text-sky-950 leading-tight">${def.name}</span>
+          <span class="text-[9px] text-sky-600 font-semibold mt-0.5">${catLabel} • Tersimpan: ${count}</span>
+          <span class="mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">Pasang Gratis</span>
+        `;
+        card.addEventListener('click', () => {
+          selectedBuildId = def.id;
+          bulldozeMode = false;
+          document.getElementById('inventory-modal').classList.add('hidden');
+          closeInspect();
+          updateBuildBanner();
+          renderBuildBar();
+          Sound.click();
+          toast(`📦 Ketuk petak kosong di pulau untuk memasang ${def.name} dari Tas (GRATIS)!`);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function render() {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      drawOcean();
+      drawIslandBase();
+
+      const z = camera.zoom;
+      const w = TILE_W * z;
+      const h = TILE_H * z;
+
+      // Gambar grid rumput dan bangunan berurutan (painter's algorithm)
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const pos = gridToScreen(x, y);
+          const isAlt = (x + y) % 2 === 0;
+          drawDiamond(pos.x, pos.y, w, h, isAlt ? '#4ade80' : '#34d399', 'rgba(255,255,255,0.18)', 1);
+
+          // Highlight hover saat mode bangun atau buldoser
+          if (hoveredCell && hoveredCell.x === x && hoveredCell.y === y) {
+            if (selectedBuildId) {
+              const canBuild = !state.grid[y][x];
+              drawDiamond(pos.x, pos.y, w, h, canBuild ? 'rgba(250, 204, 21, 0.45)' : 'rgba(239, 68, 68, 0.45)', '#ffffff', 2.5 * z);
+            } else if (bulldozeMode) {
+              drawDiamond(pos.x, pos.y, w, h, 'rgba(244, 63, 94, 0.45)', '#fff1f2', 2.5 * z);
+            } else {
+              drawDiamond(pos.x, pos.y, w, h, 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0.6)', 1.5 * z);
+            }
+          }
+
+          const cell = state.grid[y][x];
+          if (cell) {
+            drawBuilding(cell, x, y, pos);
+          }
+        }
+      }
+
+      drawVisitors();
+      drawStaff();
+      drawOwnerInWorld();
+
+      // Partikel
+      particles.forEach(p => {
+        const pos = gridToScreen(p.gx, p.gy);
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        const radius = (p.size || 4) * z;
+        ctx.arc(pos.x, pos.y - (p.size ? 1 : 16) * z, radius, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      // Efek pencahayaan malam lembut jika zoo sedang tutup (18:00 - 07:00)
+      if (!isZooOpen) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
+        ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 10. INTERAKSI INPUT (MOUSE & TOUCH DRAG / PINCH ZOOM / TAP)
+    // =========================================================================
+    let isDragging = false;
+    let dragMoved = false;
+    let lastPointer = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      Sound.init();
+      isDragging = true;
+      dragMoved = false;
+      lastPointer = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      hoveredCell = screenToGrid(e.clientX, e.clientY);
+      if (!isDragging) return;
+      const dx = e.clientX - lastPointer.x;
+      const dy = e.clientY - lastPointer.y;
+      if (Math.hypot(dx, dy) > 4) dragMoved = true;
+      if (dragMoved) {
+        camera.x += dx / camera.zoom;
+        camera.y += dy / camera.zoom;
+        camera.x = Math.max(-1150, Math.min(1150, camera.x));
+        camera.y = Math.max(-720, Math.min(720, camera.y));
+        lastPointer = { x: e.clientX, y: e.clientY };
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (!dragMoved && e.target === canvas) {
+        handleTileTap(e.clientX, e.clientY);
+      }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      camera.targetZoom = Math.max(0.32, Math.min(1.8, camera.targetZoom + delta));
+    }, { passive: false });
+
+    function handleTileTap(sx, sy) {
+      // Cek apakah pemain mengetuk pengunjung saat tidak dalam mode bangun/hapus
+      if (!selectedBuildId && !bulldozeMode) {
+        const hitDist = 26 * camera.zoom;
+        let closest = null;
+        let bestD = hitDist;
+        for (const v of visitors) {
+          const vp = gridToScreen(v.gx, v.gy);
+          const d = Math.hypot(sx - vp.x, sy - (vp.y - 10 * camera.zoom));
+          if (d < bestD) {
+            bestD = d;
+            closest = v;
+          }
+        }
+        if (closest) {
+          Sound.click();
+          closeInspect();
+          openVisitorPanel(closest);
+          return;
+        }
+      }
+
+      const cellPos = screenToGrid(sx, sy);
+      if (!cellPos) {
+        closeInspect();
+        closeVisitorPanel();
+        return;
+      }
+      const { x, y } = cellPos;
+      const existing = state.grid[y][x];
+
+      // Mode Buldoser / Hapus
+      if (bulldozeMode) {
+        if (existing) {
+          const def = CATALOG[existing.typeId];
+          const refund = Math.floor(def.cost * 0.5);
+          state.coins += refund;
+          state.grid[y][x] = null;
+          addFloatingText(x, y, `+${refund} 💰`, '#f43f5e');
+          Sound.remove();
+          recalculateHappiness();
+          updateHUD();
+          saveGame();
+        } else {
+          toast('Tidak ada bangunan di petak ini.');
+        }
+        return;
+      }
+
+      // Mode Bangun
+      if (selectedBuildId) {
+        const def = CATALOG[selectedBuildId];
+        const inBag = (state.inventory && state.inventory[selectedBuildId]) || 0;
+        if (existing) {
+          // Gabungkan hewan yang sama ke dalam 1 kandang agar menjadi pasangan
+          if (def.cat === 'habitat' && existing.typeId === selectedBuildId) {
+            const adults = existing.adults || 1;
+            if (adults >= 2) {
+              toast(`Kandang ${def.name} sudah berisi sepasang hewan (2/2)!`);
+              return;
+            }
+            if (inBag > 0) {
+              state.inventory[selectedBuildId]--;
+              if (state.inventory[selectedBuildId] <= 0) delete state.inventory[selectedBuildId];
+            } else {
+              if (state.coins < def.cost) {
+                toast('Koin tidak cukup untuk menambah pasangan hewan! 💰');
+                return;
+              }
+              state.coins -= def.cost;
+            }
+            existing.adults = 2;
+            addXP(def.xp);
+            addBurst(x, y, '#f472b6');
+            addFloatingText(x, y, `💑 Pasangan!`, '#f472b6');
+            Sound.happy();
+            toast(`🎉 ${def.name} sekarang berpasangan (2/2) dan siap dikawinkan!`);
+            recalculateHappiness();
+            updateHUD();
+            saveGame();
+            return;
+          }
+          toast('Petak sudah terisi! Pilih petak kosong atau ketuk kandang hewan yang sama untuk menggabungkannya.');
+          return;
+        }
+        if (inBag > 0) {
+          state.inventory[selectedBuildId]--;
+          if (state.inventory[selectedBuildId] <= 0) delete state.inventory[selectedBuildId];
+          toast(`📦 ${def.name} dipasang dari Tas (GRATIS)!`);
+        } else {
+          if (state.coins < def.cost) {
+            toast('Koin tidak cukup! Panen koin dulu 💰');
+            return;
+          }
+          state.coins -= def.cost;
+        }
+        placeDirect(x, y, selectedBuildId, false);
+        addXP(def.xp);
+        addBurst(x, y, '#fef08a');
+        addFloatingText(x, y, `+${def.xp} XP`, '#4ade80');
+        Sound.build();
+        if (def.cat === 'habitat') {
+          state.stats.habitatsBuilt++;
+          updateMission('m1', 1);
+        }
+        recalculateHappiness();
+        updateHUD();
+        saveGame();
+        return;
+      }
+
+      // Interaksi biasa dengan bangunan
+      if (existing) {
+        closeVisitorPanel();
+        if (existing.readyCoins > 0) {
+          collectFromCell(x, y);
+        }
+        openInspect(x, y);
+      } else {
+        closeInspect();
+        closeVisitorPanel();
+      }
+    }
+
+    function collectFromCell(x, y) {
+      const cell = state.grid[y][x];
+      if (!cell || cell.readyCoins <= 0) return;
+      const gain = cell.readyCoins;
+      cell.readyCoins = 0;
+      state.coins += gain;
+      state.stats.coinsCollected += gain;
+      updateMission('m2', gain);
+      addFloatingText(x, y, `+${gain} 💰`, '#fbbf24');
+      addBurst(x, y, '#fbbf24');
+      Sound.coin();
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 11. UI, PANEL INSPEKSI & TOOLBAR
+    // =========================================================================
+    function updateHUD() {
+      document.getElementById('hud-level').textContent = state.level;
+      const needed = xpForNextLevel(state.level);
+      document.getElementById('hud-xp-text').textContent = `${state.xp}/${needed}`;
+      document.getElementById('hud-xp-bar').style.width = `${Math.min(100, (state.xp / needed) * 100)}%`;
+      document.getElementById('hud-coins').textContent = state.coins.toLocaleString('id-ID');
+      document.getElementById('hud-gems').textContent = state.gems.toLocaleString('id-ID');
+      document.getElementById('hud-visitors').textContent = visitors.length;
+      document.getElementById('hud-happiness').textContent = `${state.happiness}%`;
+      document.getElementById('hud-happy-icon').textContent = state.happiness >= 80 ? '😍' : state.happiness >= 60 ? '😊' : '😐';
+    }
+
+    function renderBuildBar() {
+      const bar = document.getElementById('build-items-bar');
+      const searchWrap = document.getElementById('habitat-search-wrap');
+      if (searchWrap) {
+        searchWrap.classList.remove('hidden');
+      }
+      bar.innerHTML = '';
+      const q = habitatSearchQuery.trim().toLowerCase();
+      Object.values(CATALOG)
+        .filter(item => item.cat === activeCategory && (!q || item.name.toLowerCase().includes(q)))
+        .forEach(item => {
+          const isSelected = selectedBuildId === item.id;
+          const btn = document.createElement('button');
+          btn.className = `btn-toy flex-shrink-0 flex flex-col items-center justify-center w-20 sm:w-24 py-1.5 px-1 rounded-2xl border-2 transition ${
+            isSelected
+              ? 'bg-amber-100 border-amber-500 shadow-md scale-105'
+              : 'bg-white border-sky-200 hover:border-sky-400'
+          }`;
+          btn.innerHTML = `
+            <span class="text-2xl leading-none mb-1">${item.icon}</span>
+            <span class="text-[10px] font-bold text-sky-950 truncate w-full text-center leading-tight">${item.name}</span>
+            <span class="text-[10px] font-bold text-amber-600 mt-0.5">💰 ${item.cost}</span>
+          `;
+          btn.addEventListener('click', () => {
+            Sound.click();
+            bulldozeMode = false;
+            selectedBuildId = isSelected ? null : item.id;
+            closeInspect();
+            updateBuildBanner();
+            renderBuildBar();
+          });
+          bar.appendChild(btn);
+        });
+    }
+
+    function updateBuildBanner() {
+      const banner = document.getElementById('build-mode-banner');
+      const text = document.getElementById('build-mode-text');
+      const bulldozeBtn = document.getElementById('btn-bulldoze');
+      if (bulldozeMode) {
+        banner.classList.remove('hidden');
+        text.textContent = '🚜 Mode Hapus: Ketuk bangunan (kembali 50% koin)';
+        bulldozeBtn.classList.add('bg-rose-500', 'text-white');
+      } else if (selectedBuildId) {
+        const def = CATALOG[selectedBuildId];
+        banner.classList.remove('hidden');
+        text.textContent = `${def.icon} Bangun ${def.name} (💰 ${def.cost})`;
+        bulldozeBtn.classList.remove('bg-rose-500', 'text-white');
+      } else {
+        banner.classList.add('hidden');
+        bulldozeBtn.classList.remove('bg-rose-500', 'text-white');
+      }
+    }
+
+    function openInspect(x, y) {
+      const cell = state.grid[y][x];
+      if (!cell) return;
+      inspectedCell = { x, y };
+      const def = CATALOG[cell.typeId];
+      document.getElementById('inspect-icon').textContent = def.icon;
+      document.getElementById('inspect-name').textContent = def.name;
+      document.getElementById('inspect-level').textContent = `Lv. ${cell.level}`;
+      const income = def.income > 0 ? Math.round(def.income * (1 + (cell.level - 1) * 0.45)) : 0;
+      document.getElementById('inspect-income').textContent = income > 0 ? `💰 +${income}/siklus` : `😊 +${def.happiness} Bahagia`;
+
+      const feedBtn = document.getElementById('btn-feed-action');
+      const upgradeBtn = document.getElementById('btn-upgrade-action');
+      const collectBtn = document.getElementById('btn-collect-one');
+      const breedWrap = document.getElementById('breed-wrap');
+
+      if (def.cat === 'habitat') {
+        const adults = cell.adults || 1;
+        const babies = cell.babies || 0;
+        const breedCost = Math.round(def.cost * 0.6);
+        breedWrap.classList.remove('hidden');
+        const breedBtn = document.getElementById('btn-breed-action');
+        if (adults < 2) {
+          document.getElementById('breed-cost').textContent = 'BUTUH 2 HEWAN';
+          document.getElementById('breed-babies').textContent = `Dewasa: ${adults}/2`;
+          breedBtn.disabled = true;
+          breedBtn.classList.add('opacity-50');
+        } else {
+          document.getElementById('breed-cost').textContent = babies >= 3 ? 'PENUH' : `💰 ${breedCost}`;
+          document.getElementById('breed-babies').textContent = `Bayi: ${babies}/3`;
+          breedBtn.disabled = babies >= 3;
+          breedBtn.classList.toggle('opacity-50', babies >= 3);
+        }
+      } else {
+        breedWrap.classList.add('hidden');
+      }
+
+      if (def.cat === 'habitat' || def.cat === 'shop') {
+        feedBtn.classList.remove('hidden');
+        document.getElementById('feed-label').textContent = def.cat === 'habitat' ? '🍎 Beri Makan' : '✨ Promosi';
+        upgradeBtn.classList.remove('hidden');
+        const upgCost = Math.round(def.cost * 0.9 * cell.level);
+        if (cell.level >= def.maxLevel) {
+          upgradeBtn.disabled = true;
+          upgradeBtn.classList.add('opacity-50');
+          document.getElementById('upgrade-cost').textContent = 'MAKS';
+        } else {
+          upgradeBtn.disabled = false;
+          upgradeBtn.classList.remove('opacity-50');
+          document.getElementById('upgrade-cost').textContent = `💰 ${upgCost}`;
+        }
+      } else {
+        feedBtn.classList.add('hidden');
+        upgradeBtn.classList.add('hidden');
+      }
+
+      if (cell.readyCoins > 0) {
+        collectBtn.classList.remove('hidden');
+        collectBtn.textContent = `💰 Ambil ${cell.readyCoins}`;
+      } else {
+        collectBtn.classList.add('hidden');
+      }
+
+      document.getElementById('inspect-panel').classList.remove('hidden');
+    }
+
+    function closeInspect() {
+      inspectedCell = null;
+      document.getElementById('inspect-panel').classList.add('hidden');
+    }
+
+    function openVisitorPanel(v) {
+      inspectedVisitor = v;
+      updateVisitorPanelUI(v);
+      document.getElementById('visitor-panel').classList.remove('hidden');
+    }
+
+    function updateVisitorPanelUI(v) {
+      document.getElementById('vis-avatar').textContent = v.typeIcon;
+      document.getElementById('vis-name').textContent = v.name;
+      document.getElementById('vis-type').textContent = v.typeLabel;
+      const mood = v.hunger > 70 ? '🍔 Lapar' : v.energy < 35 ? '💤 Lelah' : v.curiosity > 75 ? '🤩 Kagum' : '😊 Senang';
+      document.getElementById('vis-mood').textContent = mood;
+      document.getElementById('vis-activity').textContent = v.activityText;
+      document.getElementById('vis-spent').textContent = `💰 ${v.spent}`;
+      document.getElementById('vis-hunger-bar').style.width = `${Math.round(v.hunger)}%`;
+      document.getElementById('vis-energy-bar').style.width = `${Math.round(v.energy)}%`;
+      document.getElementById('vis-curiosity-bar').style.width = `${Math.round(v.curiosity)}%`;
+    }
+
+    function closeVisitorPanel() {
+      inspectedVisitor = null;
+      document.getElementById('visitor-panel').classList.add('hidden');
+    }
+
+    function renderMissions() {
+      const list = document.getElementById('missions-list');
+      list.innerHTML = '';
+      state.missions.forEach(m => {
+        const done = m.progress >= m.target;
+        const row = document.createElement('div');
+        row.className = 'bg-white rounded-2xl p-3 border-2 border-sky-100 flex items-center justify-between gap-2';
+        row.innerHTML = `
+          <div class="flex-1">
+            <div class="text-sm font-bold text-sky-950">${m.text}</div>
+            <div class="text-xs text-sky-600 font-semibold mt-0.5">Progres: ${m.progress}/${m.target} • Hadiah: 💰${m.rewardCoins} 💎${m.rewardGems}</div>
+            <div class="w-full h-2 bg-sky-100 rounded-full overflow-hidden mt-1.5">
+              <div class="h-full bg-emerald-400" style="width:${Math.min(100, (m.progress / m.target) * 100)}%"></div>
+            </div>
+          </div>
+          <button class="btn-toy px-3 py-1.5 rounded-xl font-bold text-xs ${
+            m.claimed
+              ? 'bg-slate-200 text-slate-500 cursor-default'
+              : done
+              ? 'bg-amber-400 hover:bg-amber-500 text-amber-950'
+              : 'bg-sky-100 text-sky-400 cursor-default'
+          }">${m.claimed ? 'Selesai' : done ? 'Klaim' : 'Proses'}</button>
+        `;
+        const btn = row.querySelector('button');
+        if (done && !m.claimed) {
+          btn.addEventListener('click', () => {
+            m.claimed = true;
+            state.coins += m.rewardCoins;
+            state.gems += m.rewardGems;
+            Sound.upgrade();
+            toast(`🎁 Hadiah diterima: 💰${m.rewardCoins} & 💎${m.rewardGems}`);
+            updateHUD();
+            updateMissionBadge();
+            renderMissions();
+            saveGame();
+          });
+        }
+        list.appendChild(row);
+      });
+    }
+
+    // Event Listener Tombol UI
+    document.querySelectorAll('.cat-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Sound.click();
+        activeCategory = btn.dataset.cat;
+        document.querySelectorAll('.cat-tab').forEach(b => {
+          b.className = 'cat-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap';
+        });
+        btn.className = 'cat-tab btn-toy bg-emerald-500 text-white font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap shadow';
+        renderBuildBar();
+      });
+    });
+
+    document.getElementById('btn-bulldoze').addEventListener('click', () => {
+      Sound.click();
+      selectedBuildId = null;
+      bulldozeMode = !bulldozeMode;
+      closeInspect();
+      updateBuildBanner();
+      renderBuildBar();
+    });
+
+    document.getElementById('btn-cancel-build').addEventListener('click', () => {
+      selectedBuildId = null;
+      bulldozeMode = false;
+      updateBuildBanner();
+      renderBuildBar();
+    });
+
+    document.getElementById('btn-collect-all').addEventListener('click', () => {
+      let total = 0;
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const cell = state.grid[y][x];
+          if (cell && cell.readyCoins > 0) {
+            total += cell.readyCoins;
+            addFloatingText(x, y, `+${cell.readyCoins} 💰`, '#fbbf24');
+            cell.readyCoins = 0;
+          }
+        }
+      }
+      if (total > 0) {
+        state.coins += total;
+        state.stats.coinsCollected += total;
+        updateMission('m2', total);
+        Sound.coin();
+        toast(`💰 Berhasil memanen ${total} koin!`);
+        updateHUD();
+        saveGame();
+      } else {
+        toast('Belum ada koin yang siap dipanen.');
+      }
+    });
+
+    document.getElementById('btn-close-inspect').addEventListener('click', closeInspect);
+    document.getElementById('btn-close-visitor').addEventListener('click', closeVisitorPanel);
+
+    document.getElementById('btn-feed-action').addEventListener('click', () => {
+      if (!inspectedCell) return;
+      const { x, y } = inspectedCell;
+      const cell = state.grid[y][x];
+      if (!cell) return;
+      const now = Date.now();
+      if (now - (cell.lastFed || 0) < 10000) {
+        toast('Tunggu beberapa detik sebelum merawat lagi ⏳');
+        return;
+      }
+      cell.lastFed = now;
+      const bonusCoin = 20 + cell.level * 10;
+      state.coins += bonusCoin;
+      state.stats.animalsFed++;
+      updateMission('m3', 1);
+      addXP(18);
+      addBurst(x, y, '#4ade80');
+      addFloatingText(x, y, `😍 +${bonusCoin} 💰`, '#4ade80');
+      Sound.happy();
+      updateHUD();
+      saveGame();
+    });
+
+    document.getElementById('btn-upgrade-action').addEventListener('click', () => {
+      if (!inspectedCell) return;
+      const { x, y } = inspectedCell;
+      const cell = state.grid[y][x];
+      const def = CATALOG[cell.typeId];
+      if (cell.level >= def.maxLevel) return;
+      const cost = Math.round(def.cost * 0.9 * cell.level);
+      if (state.coins < cost) {
+        toast('Koin tidak cukup untuk upgrade!');
+        return;
+      }
+      state.coins -= cost;
+      cell.level += 1;
+      addXP(35 * cell.level);
+      addBurst(x, y, '#f59e0b');
+      addFloatingText(x, y, `LV.${cell.level}!`, '#fbbf24');
+      Sound.upgrade();
+      recalculateHappiness();
+      openInspect(x, y);
+      updateHUD();
+      saveGame();
+    });
+
+    document.getElementById('btn-breed-action').addEventListener('click', () => {
+      if (!inspectedCell) return;
+      const { x, y } = inspectedCell;
+      const cell = state.grid[y][x];
+      if (!cell) return;
+      const def = CATALOG[cell.typeId];
+      if (def.cat !== 'habitat') return;
+      const adults = cell.adults || 1;
+      if (adults < 2) {
+        toast(`Beli 1 ${def.name} lagi dan ketuk ke kandang ini untuk memasangkannya! 💑`);
+        return;
+      }
+      const babies = cell.babies || 0;
+      if (babies >= 3) {
+        toast('Kandang sudah penuh bayi hewan (maks 3)! 💕');
+        return;
+      }
+      const cost = Math.round(def.cost * 0.6);
+      if (state.coins < cost) {
+        toast(`Koin tidak cukup! Butuh 💰${cost} untuk mengawinkan hewan.`);
+        return;
+      }
+      state.coins -= cost;
+      cell.babies = babies + 1;
+      addXP(30);
+      addBurst(x, y, '#f472b6');
+      addFloatingText(x, y, `💕 Bayi ${def.icon}!`, '#f472b6');
+      Sound.happy();
+      toast(`🎉 Selamat! Bayi ${def.name} baru saja lahir di dalam kandang!`);
+      recalculateHappiness();
+      openInspect(x, y);
+      updateHUD();
+      saveGame();
+    });
+
+    document.getElementById('btn-collect-one').addEventListener('click', () => {
+      if (!inspectedCell) return;
+      collectFromCell(inspectedCell.x, inspectedCell.y);
+      openInspect(inspectedCell.x, inspectedCell.y);
+    });
+
+    document.getElementById('btn-store-one').addEventListener('click', () => {
+      if (!inspectedCell) return;
+      const { x, y } = inspectedCell;
+      const cell = state.grid[y][x];
+      if (!cell) return;
+      const def = CATALOG[cell.typeId];
+      if (!state.inventory) state.inventory = {};
+      state.inventory[cell.typeId] = (state.inventory[cell.typeId] || 0) + 1;
+      state.grid[y][x] = null;
+      Sound.click();
+      addFloatingText(x, y, `📦 Disimpan`, '#14b8a6');
+      toast(`📦 ${def.name} disimpan ke dalam Tas! Bisa dipasang lagi gratis.`);
+      closeInspect();
+      recalculateHappiness();
+      updateHUD();
+      saveGame();
+    });
+
+    document.getElementById('btn-sell-one').addEventListener('click', () => {
+      if (!inspectedCell) return;
+      const { x, y } = inspectedCell;
+      const cell = state.grid[y][x];
+      const refund = Math.floor(CATALOG[cell.typeId].cost * 0.5);
+      state.coins += refund;
+      state.grid[y][x] = null;
+      Sound.remove();
+      addFloatingText(x, y, `+${refund} 💰`, '#f43f5e');
+      closeInspect();
+      recalculateHappiness();
+      updateHUD();
+      saveGame();
+    });
+
+    document.getElementById('btn-save').addEventListener('click', () => {
+      Sound.click();
+      saveGame(true);
+    });
+
+    document.getElementById('btn-audio').addEventListener('click', (e) => {
+      Sound.enabled = !Sound.enabled;
+      e.currentTarget.textContent = Sound.enabled ? '🔊' : '🔇';
+      if (Sound.enabled) Sound.click();
+    });
+
+    document.getElementById('btn-music').addEventListener('click', (e) => {
+      const playing = Sound.toggleMusic();
+      e.currentTarget.textContent = playing ? '🎵' : '🔕';
+      e.currentTarget.classList.toggle('opacity-60', !playing);
+      toast(playing ? '🎵 Soundtrack dihidupkan' : '🔕 Soundtrack dimatikan');
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      camera.targetZoom = Math.min(1.8, camera.targetZoom + 0.15);
+    });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      camera.targetZoom = Math.max(0.32, camera.targetZoom - 0.15);
+    });
+    document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
+
+    document.getElementById('btn-missions').addEventListener('click', () => {
+      Sound.click();
+      renderMissions();
+      document.getElementById('missions-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-missions').addEventListener('click', () => {
+      document.getElementById('missions-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-avatar').addEventListener('click', () => {
+      Sound.click();
+      renderFashionShop();
+      renderAvatarPreview();
+      document.getElementById('avatar-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-avatar').addEventListener('click', () => {
+      document.getElementById('avatar-modal').classList.add('hidden');
+    });
+    document.getElementById('owner-name-input').addEventListener('input', (e) => {
+      state.owner.name = e.target.value || 'Boss Zoo';
+      saveGame(false);
+    });
+    document.getElementById('btn-focus-owner').addEventListener('click', () => {
+      const isoX = (ownerEntity.gx - ownerEntity.gy) * (TILE_W / 2);
+      const isoY = (ownerEntity.gx + ownerEntity.gy) * (TILE_H / 2) - (GRID_SIZE * TILE_H) / 2;
+      camera.x = -isoX;
+      camera.y = -isoY;
+      camera.targetZoom = 1.1;
+      document.getElementById('avatar-modal').classList.add('hidden');
+      toast(`🎯 Fokus ke ${state.owner.name}!`);
+    });
+    document.querySelectorAll('.fashion-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Sound.click();
+        activeFashionTab = btn.dataset.fcat;
+        document.querySelectorAll('.fashion-tab').forEach(b => {
+          b.className = 'fashion-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap';
+        });
+        btn.className = 'fashion-tab btn-toy bg-purple-500 text-white font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap';
+        renderFashionShop();
+      });
+    });
+
+    document.getElementById('btn-inventory').addEventListener('click', () => {
+      Sound.click();
+      renderInventory();
+      document.getElementById('inventory-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-inventory').addEventListener('click', () => {
+      document.getElementById('inventory-modal').classList.add('hidden');
+    });
+    document.querySelectorAll('.inv-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Sound.click();
+        activeInvTab = btn.dataset.icat;
+        document.querySelectorAll('.inv-tab').forEach(b => {
+          b.className = 'inv-tab btn-toy bg-sky-100 text-sky-800 font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap';
+        });
+        btn.className = 'inv-tab btn-toy bg-teal-500 text-white font-bold text-xs px-3 py-1.5 rounded-2xl whitespace-nowrap';
+        renderInventory();
+      });
+    });
+
+    document.getElementById('habitat-search').addEventListener('input', (e) => {
+      habitatSearchQuery = e.target.value || '';
+      renderBuildBar();
+    });
+
+    // =========================================================================
+    // 12. MULAI PERMAINAN
+    // =========================================================================
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      updateGame(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      if (!loadGame()) {
+        initDefaultIsland();
+      }
+      resetCamera();
+      renderBuildBar();
+      updateHUD();
+      updateMissionBadge();
+      for (let i = 0; i < 4; i++) spawnVisitor();
+      initStaff();
+
+      // Simpan otomatis tiap 15 detik
+      setInterval(() => saveGame(false), 15000);
+      requestAnimationFrame(gameLoop);
+
+      // Tombol Mulai dari Layar Sambutan
+      const welcomeScreen = document.getElementById('welcome-screen');
+      const startBtn = document.getElementById('btn-start-game');
+      if (startBtn && welcomeScreen) {
+        startBtn.addEventListener('click', () => {
+          Sound.init();
+          Sound.upgrade();
+          Sound.startMusic();
+          welcomeScreen.classList.add('hidden');
+          toast('🎉 Selamat Datang di Zoo Botak!');
+        });
+      }
+    };
+  </script>
+</body>
+</html>
